@@ -18,6 +18,7 @@ import {
   INITIAL_SITE_CONTENT,
   mergeSiteContent,
 } from '../data/initialCmsData';
+import { cmsUrl, cmsBaseHeaders } from '../config/cmsApi';
 
 const DEFAULT_DATABASE: CMSDatabase = {
   heroConfig: INITIAL_HERO_CONFIG,
@@ -79,8 +80,8 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsAdmin(false);
       return;
     }
-    fetch('/api/auth/verify', {
-      headers: { Authorization: `Bearer ${adminToken}` },
+    fetch(cmsUrl('/auth/verify'), {
+      headers: cmsBaseHeaders(adminToken),
     })
       .then((res) => {
         if (res.ok) {
@@ -99,14 +100,11 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshContent = useCallback(async () => {
     try {
       setIsLoading(true);
-      const headers: Record<string, string> = { Accept: 'application/json' };
-      if (adminToken) {
-        headers['Authorization'] = `Bearer ${adminToken}`;
-      }
+      const headers = cmsBaseHeaders(adminToken, { Accept: 'application/json' });
       const url =
         adminToken && previewMode === 'draft'
-          ? '/api/cms/content?all=true'
-          : '/api/cms/content';
+          ? cmsUrl('/content?all=true')
+          : cmsUrl('/content');
 
       const res = await fetch(url, { headers });
       if (res.ok) {
@@ -126,9 +124,9 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const login = async (password: string) => {
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(cmsUrl('/auth/login'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: cmsBaseHeaders(null, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ password }),
       });
       const data = await res.json();
@@ -158,12 +156,9 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Optimistic update
       setDatabase((prev) => ({ ...prev, ...patch, lastSavedAt: new Date().toISOString() }));
 
-      const res = await fetch('/api/cms/save', {
+      const res = await fetch(cmsUrl('/save'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
+        headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
         body: JSON.stringify(patch),
       });
       if (res.ok) {
@@ -189,12 +184,9 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!adminToken) return false;
     setIsSaving(true);
     try {
-      const res = await fetch('/api/cms/publish', {
+      const res = await fetch(cmsUrl('/publish'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
+        headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ all: true }),
       });
       if (res.ok) {
@@ -223,12 +215,10 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): Promise<boolean> => {
     if (!adminToken) return false;
     try {
-      const res = await fetch('/api/cms/publish', {
+      const endpoint = status === 'draft' ? '/unpublish' : '/publish';
+      const res = await fetch(cmsUrl(endpoint), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
+        headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ collection, id }),
       });
       if (res.ok) {
@@ -270,12 +260,9 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ...prev, [collection]: reordered };
       });
 
-      const res = await fetch('/api/cms/reorder', {
+      const res = await fetch(cmsUrl('/reorder'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
+        headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ collection, orderedIds }),
       });
       if (res.ok) {
@@ -300,23 +287,20 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     dataUrl?: string
   ): Promise<{ url: string; filename: string; size?: number; mimeType?: string } | null> => {
     try {
-      const headers: Record<string, string> = {};
-      if (adminToken) {
-        headers['Authorization'] = `Bearer ${adminToken}`;
-      }
+      const headers = cmsBaseHeaders(adminToken);
 
       let res: Response;
       if (fileOrName instanceof File) {
         const formData = new FormData();
         formData.append('file', fileOrName, fileOrName.name);
-        res = await fetch('/api/cms/media/upload', {
+        res = await fetch(cmsUrl('/media/upload'), {
           method: 'POST',
           headers,
           body: formData,
         });
       } else {
         headers['Content-Type'] = 'application/json';
-        res = await fetch('/api/cms/media/upload', {
+        res = await fetch(cmsUrl('/media/upload'), {
           method: 'POST',
           headers,
           body: JSON.stringify({ filename: fileOrName, dataUrl }),
@@ -343,7 +327,9 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     Array<{ url: string; name: string; size: number; mtime: string }>
   > => {
     try {
-      const res = await fetch('/api/cms/media');
+      const res = await fetch(cmsUrl('/media'), {
+        headers: cmsBaseHeaders(adminToken),
+      });
       if (res.ok) {
         const data = await res.json();
         return data.media || [];
@@ -352,7 +338,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.error('[CMS] Failed to fetch media list:', err);
     }
     return [];
-  }, []);
+  }, [adminToken]);
 
   return (
     <CMSContext.Provider

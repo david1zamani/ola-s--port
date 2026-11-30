@@ -260,7 +260,7 @@ export function odsDrivePortfolioPlugin(projectRoot: string): Plugin {
             }
 
             const primaryPart = parts[0];
-            const fileInfo = cms.saveUploadedFile(
+            const fileInfo = await cms.saveUploadedFile(
               primaryPart.filename,
               primaryPart.buffer,
               primaryPart.mimeType
@@ -309,7 +309,7 @@ export function odsDrivePortfolioPlugin(projectRoot: string): Plugin {
             }
 
             const fileBuffer = Buffer.from(base64Data, 'base64');
-            const fileInfo = cms.saveUploadedFile(filename, fileBuffer, mimeType);
+            const fileInfo = await cms.saveUploadedFile(filename, fileBuffer, mimeType);
             sendJson(res, 200, { success: true, ...fileInfo });
             return;
           }
@@ -320,7 +320,7 @@ export function odsDrivePortfolioPlugin(projectRoot: string): Plugin {
             parsedUrl.searchParams.get('filename') ||
             `upload_${Date.now()}`;
 
-          const fileInfo = cms.saveUploadedFile(fallbackFilename, rawBuffer, contentType);
+          const fileInfo = await cms.saveUploadedFile(fallbackFilename, rawBuffer, contentType);
           sendJson(res, 200, { success: true, ...fileInfo });
           return;
         } catch (err: any) {
@@ -332,7 +332,7 @@ export function odsDrivePortfolioPlugin(projectRoot: string): Plugin {
       // 2. Media Listing Endpoints (/api/cms/media or /api/media)
       if ((pathname === '/api/cms/media' || pathname === '/api/media') && req.method === 'GET') {
         const cms = getCmsManager();
-        const mediaList = cms.listMedia();
+        const mediaList = await cms.listMedia();
         sendJson(res, 200, { success: true, media: mediaList });
         return;
       }
@@ -369,15 +369,22 @@ export function odsDrivePortfolioPlugin(projectRoot: string): Plugin {
           return;
         }
 
+        // GET /api/cms/status (Cloud persistence health check)
+        if (pathname === '/api/cms/status' && req.method === 'GET') {
+          const status = await cms.getStorageStatus();
+          sendJson(res, 200, status);
+          return;
+        }
+
         // GET /api/cms/content
         if (pathname === '/api/cms/content' && req.method === 'GET') {
           const includeDrafts =
             parsedUrl.searchParams.get('all') === 'true' ||
             parsedUrl.searchParams.get('preview') === 'true';
           if (includeDrafts && isAuthed) {
-            sendJson(res, 200, cms.getAllContent());
+            sendJson(res, 200, await cms.getAllContent());
           } else {
-            sendJson(res, 200, cms.getPublishedContent());
+            sendJson(res, 200, await cms.getPublishedContent());
           }
           return;
         }
@@ -393,7 +400,7 @@ export function odsDrivePortfolioPlugin(projectRoot: string): Plugin {
           try {
             const rawBuffer = await parseRawBody(req);
             const body = JSON.parse(rawBuffer.toString('utf-8'));
-            const updated = cms.saveContent(body);
+            const updated = await cms.saveContent(body);
             sendJson(res, 200, { success: true, database: updated });
           } catch (err: any) {
             sendJson(res, 500, { error: err.message || 'Failed to save content.' });
@@ -407,10 +414,10 @@ export function odsDrivePortfolioPlugin(projectRoot: string): Plugin {
             const rawBuffer = await parseRawBody(req);
             const body = JSON.parse(rawBuffer.toString('utf-8'));
             if (body.all) {
-              const updated = cms.publishAll();
+              const updated = await cms.publishAll();
               sendJson(res, 200, { success: true, database: updated });
             } else if (body.collection && body.id) {
-              const updated = cms.setItemStatus(body.collection, body.id, 'published');
+              const updated = await cms.setItemStatus(body.collection, body.id, 'published');
               sendJson(res, 200, { success: true, database: updated });
             } else {
               sendJson(res, 400, { error: 'Specify "all: true" or collection & id.' });
@@ -427,7 +434,7 @@ export function odsDrivePortfolioPlugin(projectRoot: string): Plugin {
             const rawBuffer = await parseRawBody(req);
             const body = JSON.parse(rawBuffer.toString('utf-8'));
             if (body.collection && body.id) {
-              const updated = cms.setItemStatus(body.collection, body.id, 'draft');
+              const updated = await cms.setItemStatus(body.collection, body.id, 'draft');
               sendJson(res, 200, { success: true, database: updated });
             } else {
               sendJson(res, 400, { error: 'Specify collection and id.' });
@@ -444,7 +451,7 @@ export function odsDrivePortfolioPlugin(projectRoot: string): Plugin {
             const rawBuffer = await parseRawBody(req);
             const body = JSON.parse(rawBuffer.toString('utf-8'));
             if (body.collection && Array.isArray(body.orderedIds)) {
-              const updated = cms.reorderCollection(body.collection, body.orderedIds);
+              const updated = await cms.reorderCollection(body.collection, body.orderedIds);
               sendJson(res, 200, { success: true, database: updated });
             } else {
               sendJson(res, 400, { error: 'Specify collection and orderedIds array.' });

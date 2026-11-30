@@ -1,16 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import type {
-  CMSDatabase,
-  HeroConfig,
-  BrandProject,
-  VideoProject,
-  TradingCategory,
-  TradeRecord,
-  SiteSectionConfig,
-} from '../src/types';
+import type { CMSDatabase } from '../src/types';
+import { SupabaseCMSStorage, type CloudStorageStatus } from './supabaseStorage';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'olar2026';
 const AUTH_SECRET = process.env.CMS_AUTH_SECRET || 'olar-cms-jwt-secret-2026';
@@ -36,77 +28,135 @@ export {
   INITIAL_SITE_CONTENT,
 };
 
+function hydrateDatabase(parsed?: Partial<CMSDatabase> | null): CMSDatabase {
+  return {
+    heroConfig: parsed?.heroConfig || INITIAL_HERO_CONFIG,
+    brandProjects: parsed?.brandProjects || INITIAL_BRAND_PROJECTS,
+    videoProjects: parsed?.videoProjects || INITIAL_VIDEO_PROJECTS,
+    tradingCategories: parsed?.tradingCategories || INITIAL_TRADING_CATEGORIES,
+    tradeRecords: parsed?.tradeRecords || INITIAL_TRADE_RECORDS,
+    siteSections: parsed?.siteSections || INITIAL_SITE_SECTIONS,
+    siteContent: mergeSiteContent(parsed?.siteContent),
+    lastPublishedAt: parsed?.lastPublishedAt || new Date().toISOString(),
+    lastSavedAt: parsed?.lastSavedAt || new Date().toISOString(),
+  };
+}
+
 export class CMSManager {
   private dbPath: string;
   private uploadsDir: string;
   private database: CMSDatabase;
+  private cloud: SupabaseCMSStorage;
+  private initPromise: Promise<void> | null = null;
 
   constructor(private projectRoot: string) {
-    this.dbPath = path.join(projectRoot, 'server', 'data', 'cms-database.json');
-    this.uploadsDir = path.join(projectRoot, 'public', 'uploads');
+    const customDataDir = (process.env.CMS_DATA_DIR || '').trim();
+    this.dbPath = customDataDir
+      ? path.join(customDataDir, 'cms-database.json')
+      : path.join(projectRoot, 'server', 'data', 'cms-database.json');
+    this.uploadsDir = customDataDir
+      ? path.join(customDataDir, 'uploads')
+      : path.join(projectRoot, 'public', 'uploads');
+
+    this.cloud = new SupabaseCMSStorage(projectRoot);
     this.ensureDirectories();
-    this.database = this.loadDatabase();
+    this.database = this.loadLocalDatabase();
   }
 
   private ensureDirectories() {
-    const dataDir = path.dirname(this.dbPath);
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
-    }
-    if (!fs.existsSync(this.uploadsDir)) {
-      fs.mkdirSync(this.uploadsDir, { recursive: true });
+    try {
+      const dataDir = path.dirname(this.dbPath);
+      if (!fs.existsSync(dataDir)) {
+        fs.mkdirSync(dataDir, { recursive: true });
+      }
+      if (!fs.existsSync(this.uploadsDir)) {
+        fs.mkdirSync(this.uploadsDir, { recursive: true });
+      }
+    } catch (err) {
+      console.error('[CMS] Failed to create local directories:', err);
     }
   }
 
-  private loadDatabase(): CMSDatabase {
-    if (fs.existsSync(this.dbPath)) {
+  private loadLocalDatabase(): CMSDatabase {
+    const fallbackRepoDb = path.join(this.projectRoot, 'server', 'data', 'cms-database.json');
+    const sourcePath = fs.existsSync(this.dbPath)
+      ? this.dbPath
+      : fs.existsSync(fallbackRepoDb)
+      ? fallbackRepoDb
+      : null;
+
+    if (sourcePath) {
       try {
-        const raw = fs.readFileSync(this.dbPath, 'utf-8');
+        const raw = fs.readFileSync(sourcePath, 'utf-8');
         const parsed = JSON.parse(raw) as Partial<CMSDatabase>;
-        return {
-          heroConfig: parsed.heroConfig || INITIAL_HERO_CONFIG,
-          brandProjects: parsed.brandProjects || INITIAL_BRAND_PROJECTS,
-          videoProjects: parsed.videoProjects || INITIAL_VIDEO_PROJECTS,
-          tradingCategories: parsed.tradingCategories || INITIAL_TRADING_CATEGORIES,
-          tradeRecords: parsed.tradeRecords || INITIAL_TRADE_RECORDS,
-          siteSections: parsed.siteSections || INITIAL_SITE_SECTIONS,
-          siteContent: mergeSiteContent(parsed.siteContent),
-          lastPublishedAt: parsed.lastPublishedAt || new Date().toISOString(),
-          lastSavedAt: parsed.lastSavedAt || new Date().toISOString(),
-        };
+        return hydrateDatabase(parsed);
       } catch (err) {
         console.error('[CMS] Failed to read database JSON, initializing defaults:', err);
       }
     }
 
-    const initial: CMSDatabase = {
-      heroConfig: INITIAL_HERO_CONFIG,
-      brandProjects: INITIAL_BRAND_PROJECTS,
-      videoProjects: INITIAL_VIDEO_PROJECTS,
-      tradingCategories: INITIAL_TRADING_CATEGORIES,
-      tradeRecords: INITIAL_TRADE_RECORDS,
-      siteSections: INITIAL_SITE_SECTIONS,
-      siteContent: INITIAL_SITE_CONTENT,
-      lastPublishedAt: new Date().toISOString(),
-      lastSavedAt: new Date().toISOString(),
-    };
-    this.persist(initial);
+    const initial = hydrateDatabase(null);
+    this.persistLocal(initial);
     return initial;
   }
 
-  private persist(db: CMSDatabase) {
+  private persistLocal(db: CMSDatabase) {
     this.database = db;
     try {
       fs.writeFileSync(this.dbPath, JSON.stringify(db, null, 2), 'utf-8');
     } catch (err) {
-      console.error('[CMS] Failed to save database JSON:', err);
+      console.error('[CMS] Failed to save local database JSON:', err);
     }
+  }
+
+  private async persist(db: CMSDatabase): Promise<void> {
+    this.persistLocal(db);
+    if (this.cloud.isConfigured()) {
+      const res = await this.cloud.saveDatabase(db);
+      if (!res.ok) {
+        throw new Error(res.error || 'Failed to persist changes to Supabase.');
+      }
+    }
+  }
+
+  /**
+   * Hydrate CMS data from Supabase once on cold boot.
+   * If Supabase is configured and empty, automatically seeds it with the committed local DB.
+   */
+  public async ensureInitialized(): Promise<void> {
+    if (!this.cloud.isConfigured()) return;
+
+    if (!this.initPromise) {
+      this.initPromise = (async () => {
+        await this.cloud.ensureBucket();
+        const remote = await this.cloud.loadDatabase();
+        if (remote.found && remote.data) {
+          const hydrated = hydrateDatabase(remote.data);
+          this.persistLocal(hydrated);
+          console.log('[CMS Supabase] Hydrated live CMS state from cloud database.');
+        } else if (this.cloud.getStatus().connected) {
+          // Table exists and is empty -> seed Supabase with current database
+          await this.cloud.saveDatabase(this.database);
+          console.log('[CMS Supabase] Seeded empty cloud cms_store table from local database.');
+        }
+      })().catch((err) => {
+        console.error('[CMS Supabase] Cloud init warning:', err);
+        // Allow retry on a subsequent request if transient boot error occurred
+        this.initPromise = null;
+      });
+    }
+
+    await this.initPromise;
+  }
+
+  public async getStorageStatus(): Promise<CloudStorageStatus> {
+    await this.ensureInitialized();
+    return this.cloud.getStatus();
   }
 
   public verifyToken(token?: string): boolean {
     if (!token) return false;
     const cleanToken = token.replace(/^Bearer\s+/i, '').trim();
-    // Simple deterministic signed session token
     const expected = crypto.createHmac('sha256', AUTH_SECRET).update('admin-session').digest('hex');
     return cleanToken === expected;
   }
@@ -119,7 +169,8 @@ export class CMSManager {
     return { success: false, error: 'Invalid administrator credentials.' };
   }
 
-  public getPublishedContent(): CMSDatabase {
+  public async getPublishedContent(): Promise<CMSDatabase> {
+    await this.ensureInitialized();
     const db = this.database;
     return {
       heroConfig: db.heroConfig,
@@ -144,7 +195,8 @@ export class CMSManager {
     };
   }
 
-  public getAllContent(): CMSDatabase {
+  public async getAllContent(): Promise<CMSDatabase> {
+    await this.ensureInitialized();
     return {
       heroConfig: this.database.heroConfig,
       brandProjects: [...this.database.brandProjects].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -158,7 +210,8 @@ export class CMSManager {
     };
   }
 
-  public saveContent(patch: Partial<CMSDatabase>): CMSDatabase {
+  public async saveContent(patch: Partial<CMSDatabase>): Promise<CMSDatabase> {
+    await this.ensureInitialized();
     const now = new Date().toISOString();
     const updated: CMSDatabase = {
       ...this.database,
@@ -168,11 +221,12 @@ export class CMSManager {
         : mergeSiteContent(this.database.siteContent),
       lastSavedAt: now,
     };
-    this.persist(updated);
+    await this.persist(updated);
     return updated;
   }
 
-  public publishAll(): CMSDatabase {
+  public async publishAll(): Promise<CMSDatabase> {
+    await this.ensureInitialized();
     const now = new Date().toISOString();
     const db = this.database;
     const published: CMSDatabase = {
@@ -184,15 +238,16 @@ export class CMSManager {
       lastPublishedAt: now,
       lastSavedAt: now,
     };
-    this.persist(published);
+    await this.persist(published);
     return published;
   }
 
-  public setItemStatus(
+  public async setItemStatus(
     collection: 'brandProjects' | 'videoProjects' | 'tradingCategories' | 'tradeRecords',
     id: string,
     status: 'draft' | 'published'
-  ): CMSDatabase {
+  ): Promise<CMSDatabase> {
+    await this.ensureInitialized();
     const db = { ...this.database };
     const items = (db[collection] as Array<{ id: string; status: 'draft' | 'published' }>).map(
       (item) => (item.id === id ? { ...item, status } : item)
@@ -202,14 +257,15 @@ export class CMSManager {
       db.lastPublishedAt = new Date().toISOString();
     }
     db.lastSavedAt = new Date().toISOString();
-    this.persist(db);
+    await this.persist(db);
     return db;
   }
 
-  public reorderCollection(
+  public async reorderCollection(
     collection: 'brandProjects' | 'videoProjects' | 'tradingCategories' | 'tradeRecords' | 'siteSections',
     orderedIds: string[]
-  ): CMSDatabase {
+  ): Promise<CMSDatabase> {
+    await this.ensureInitialized();
     const db = { ...this.database };
     const items = db[collection] as Array<{ id: string; order: number }>;
     const itemMap = new Map(items.map((i) => [i.id, i]));
@@ -223,24 +279,24 @@ export class CMSManager {
       }
     });
 
-    // Append any items that were not explicitly in orderedIds
     itemMap.forEach((item) => {
       reordered.push({ ...item, order: reordered.length });
     });
 
     (db as any)[collection] = reordered;
     db.lastSavedAt = new Date().toISOString();
-    this.persist(db);
+    await this.persist(db);
     return db;
   }
 
-  public saveUploadedFile(
+  public async saveUploadedFile(
     filename: string,
     buffer: Buffer,
     providedMime?: string
-  ): { url: string; filename: string; size: number; mimeType: string } {
+  ): Promise<{ url: string; filename: string; size: number; mimeType: string; storage?: 'supabase' | 'local' }> {
+    await this.ensureInitialized();
     let ext = path.extname(filename).toLowerCase();
-    
+
     // Auto-detect extension from magic bytes if missing or generic
     if (!ext || ext === '.' || ext === '.bin') {
       if (buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) {
@@ -268,10 +324,9 @@ export class CMSManager {
       }
     }
 
-    const cleanBase = path.basename(filename, path.extname(filename)).replace(/[^a-zA-Z0-9_-]/g, '_') || 'asset';
+    const cleanBase =
+      path.basename(filename, path.extname(filename)).replace(/[^a-zA-Z0-9_-]/g, '_') || 'asset';
     const uniqueName = `${cleanBase}_${Date.now()}${ext}`;
-    const targetPath = path.join(this.uploadsDir, uniqueName);
-    fs.writeFileSync(targetPath, buffer);
 
     const mimeMap: Record<string, string> = {
       '.png': 'image/png',
@@ -284,19 +339,40 @@ export class CMSManager {
       '.webm': 'video/webm',
       '.mov': 'video/quicktime',
     };
+    const resolvedMime = mimeMap[ext] || providedMime || 'application/octet-stream';
+
+    // When Supabase is configured, upload directly to permanent public Supabase Storage CDN
+    if (this.cloud.isConfigured()) {
+      const uploaded = await this.cloud.uploadFile(uniqueName, buffer, resolvedMime);
+      return { ...uploaded, storage: 'supabase' };
+    }
+
+    // Local fallback (development without Supabase credentials)
+    const targetPath = path.join(this.uploadsDir, uniqueName);
+    fs.writeFileSync(targetPath, buffer);
 
     return {
       url: `/uploads/${uniqueName}`,
       filename: uniqueName,
       size: buffer.length,
-      mimeType: mimeMap[ext] || providedMime || 'application/octet-stream',
+      mimeType: resolvedMime,
+      storage: 'local',
     };
   }
 
-  public listMedia(): Array<{ url: string; name: string; size: number; mtime: string }> {
+  public async listMedia(): Promise<
+    Array<{ url: string; name: string; size: number; mtime: string }>
+  > {
+    await this.ensureInitialized();
     const files: Array<{ url: string; name: string; size: number; mtime: string }> = [];
 
-    // Check public/uploads
+    // 1. Include permanent Supabase Storage assets when configured
+    if (this.cloud.isConfigured()) {
+      const cloudFiles = await this.cloud.listMedia();
+      files.push(...cloudFiles);
+    }
+
+    // 2. Include local public/uploads (for local dev or pre-committed uploads)
     if (fs.existsSync(this.uploadsDir)) {
       const names = fs.readdirSync(this.uploadsDir);
       for (const name of names) {
@@ -313,7 +389,7 @@ export class CMSManager {
       }
     }
 
-    // Check public/images
+    // 3. Include curated public/images
     const imagesDir = path.join(this.projectRoot, 'public', 'images');
     if (fs.existsSync(imagesDir)) {
       const names = fs.readdirSync(imagesDir);

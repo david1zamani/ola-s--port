@@ -27,6 +27,7 @@ import {
   Film,
 } from 'lucide-react';
 import { useCMS } from '../context/CMSContext';
+import { cmsUrl, cmsBaseHeaders } from '../config/cmsApi';
 import { CinematicHero } from '../components/CinematicHero';
 import { BrandDesignSection } from '../components/BrandDesignSection';
 import { VideoEditingSection } from '../components/VideoEditingSection';
@@ -95,6 +96,15 @@ export const AdminCMSPage: React.FC = () => {
   // CMS Color Architecture Post Input State
   const [newBrandColor, setNewBrandColor] = useState('#FFFFFF');
 
+  // Cloud Persistence Status (Supabase vs Local Disk)
+  const [storageStatus, setStorageStatus] = useState<{
+    provider: 'supabase' | 'local';
+    configured: boolean;
+    connected: boolean;
+    bucket?: string;
+    lastError?: string | null;
+  } | null>(null);
+
   const siteContent = mergeSiteContent(database.siteContent);
 
   const updateSiteContentSection = <K extends keyof SiteContentConfig>(
@@ -130,8 +140,16 @@ export const AdminCMSPage: React.FC = () => {
   React.useEffect(() => {
     if (isAdmin) {
       void loadLiveMedia();
+      fetch(cmsUrl('/status'), {
+        headers: cmsBaseHeaders(adminToken),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data) setStorageStatus(data);
+        })
+        .catch(() => {});
     }
-  }, [isAdmin, activeTab]);
+  }, [isAdmin, activeTab, adminToken]);
 
   const triggerUploadFor = (field: string) => {
     setUploadTargetField(field);
@@ -706,6 +724,31 @@ export const AdminCMSPage: React.FC = () => {
           <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.05] border border-white/10 text-emerald-400">
             Live Session Active
           </span>
+
+          {storageStatus && (
+            <span
+              title={
+                storageStatus.lastError
+                  ? storageStatus.lastError
+                  : storageStatus.provider === 'supabase'
+                  ? `Persistent Cloud Sync active (bucket: ${storageStatus.bucket || 'portfolio-media'})`
+                  : 'Local Disk Mode — configure Supabase CMS API for permanent cloud persistence'
+              }
+              className={`hidden sm:inline-flex items-center gap-1.5 text-[10px] font-mono px-2 py-0.5 rounded border ${
+                storageStatus.provider === 'supabase' && storageStatus.connected
+                  ? 'bg-emerald-950/60 border-emerald-700/50 text-emerald-300'
+                  : storageStatus.provider === 'supabase' && !storageStatus.connected
+                  ? 'bg-red-950/60 border-red-700/50 text-red-300'
+                  : 'bg-amber-950/50 border-amber-700/40 text-amber-300'
+              }`}
+            >
+              {storageStatus.provider === 'supabase' && storageStatus.connected
+                ? 'Cloud Sync: Supabase'
+                : storageStatus.provider === 'supabase'
+                ? 'Supabase: Check Setup'
+                : 'Storage: Local Disk'}
+            </span>
+          )}
         </div>
 
         {/* Viewport Width Controls for Center Preview */}

@@ -1,14 +1,66 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useCMS } from '../context/CMSContext';
 
-// Animated Count-Up Number for Simplified Metrics (No Card Backgrounds/Borders)
+// Concise editorial mobile category descriptions
+const MOBILE_CATEGORY_DESCRIPTIONS: Record<string, string> = {
+  'Brand Design': 'Visual identities, creative direction and brand systems.',
+  'Video Editing': 'Cinematic storytelling, motion graphics and visual experiences.',
+  'Technical Analysis': 'Market insights, chart analysis and trading strategies.',
+};
+
+// Parse metric strings like "45+", "180M+", "94%", "1:5.0", or non-numeric "GBP/USD"
+function parseMetricParts(targetValue: string): {
+  animatable: boolean;
+  prefix: string;
+  targetNum: number;
+  decimals: number;
+  suffix: string;
+} {
+  const trimmed = (targetValue || '').trim();
+  if (!/\d/.test(trimmed)) {
+    return { animatable: false, prefix: '', targetNum: 0, decimals: 0, suffix: '' };
+  }
+
+  // Handle ratio values like "1:5.0" -> animate 1:0.0 to 1:5.0
+  const ratioMatch = trimmed.match(/^(\d+:\s*)(\d+(?:\.\d+)?)(.*)$/);
+  if (ratioMatch) {
+    const numStr = ratioMatch[2];
+    const decimals = numStr.includes('.') ? numStr.split('.')[1].length : 0;
+    return {
+      animatable: true,
+      prefix: ratioMatch[1],
+      targetNum: parseFloat(numStr),
+      decimals,
+      suffix: ratioMatch[3] || '',
+    };
+  }
+
+  // Standard leading/numeric/suffix values like "45+", "180M+", "94%", "+42%"
+  const stdMatch = trimmed.match(/^([^0-9]*)(\d+(?:\.\d+)?)(.*)$/);
+  if (stdMatch) {
+    const numStr = stdMatch[2];
+    const decimals = numStr.includes('.') ? numStr.split('.')[1].length : 0;
+    return {
+      animatable: true,
+      prefix: stdMatch[1] || '',
+      targetNum: parseFloat(numStr),
+      decimals,
+      suffix: stdMatch[3] || '',
+    };
+  }
+
+  return { animatable: false, prefix: '', targetNum: 0, decimals: 0, suffix: '' };
+}
+
+// Smooth 60fps Count-Up Number for Simplified Metrics (No Card Backgrounds/Borders)
 const AnimatedMetric: React.FC<{
   targetValue: string;
   numericValue?: number;
   suffix?: string;
   isActive: boolean;
   reducedMotion: boolean;
-}> = ({ targetValue, numericValue, suffix = '', isActive, reducedMotion }) => {
+  slideKey?: string | number;
+}> = ({ targetValue, isActive, reducedMotion, slideKey }) => {
   const [displayValue, setDisplayValue] = useState<string>(targetValue);
 
   useEffect(() => {
@@ -16,39 +68,45 @@ const AnimatedMetric: React.FC<{
       return;
     }
 
-    // Extract numeric portion if not explicitly passed
-    const parsedNum =
-      numericValue !== undefined
-        ? numericValue
-        : parseFloat(targetValue.replace(/[^0-9.]/g, ''));
-
-    if (isNaN(parsedNum) || reducedMotion) {
+    const parsed = parseMetricParts(targetValue);
+    if (!parsed.animatable || reducedMotion) {
       setDisplayValue(targetValue);
       return;
     }
 
-    const duration = 1200; // ms
-    const steps = 30;
-    const stepTime = duration / steps;
-    let currentStep = 0;
+    const formatVal = (val: number) =>
+      `${parsed.prefix}${
+        parsed.decimals > 0 ? val.toFixed(parsed.decimals) : Math.round(val).toString()
+      }${parsed.suffix}`;
 
-    const timer = setInterval(() => {
-      currentStep++;
-      const progress = currentStep / steps;
-      // Ease out cubic
+    // Start immediately from 0 to prevent flashing final value before counting
+    setDisplayValue(formatVal(0));
+
+    const duration = 950; // ms
+    let rafId = 0;
+    let startTime: number | null = null;
+
+    const tick = (now: number) => {
+      if (startTime === null) startTime = now;
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      // Cubic ease-out
       const eased = 1 - Math.pow(1 - progress, 3);
-      const currentVal = Math.round(parsedNum * eased);
+      const currentVal = parsed.targetNum * eased;
 
-      if (currentStep >= steps) {
-        clearInterval(timer);
+      if (progress >= 1) {
         setDisplayValue(targetValue);
       } else {
-        setDisplayValue(`${currentVal}${suffix}`);
+        setDisplayValue(formatVal(currentVal));
+        rafId = window.requestAnimationFrame(tick);
       }
-    }, stepTime);
+    };
 
-    return () => clearInterval(timer);
-  }, [isActive, targetValue, numericValue, suffix, reducedMotion]);
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [isActive, targetValue, reducedMotion, slideKey]);
 
   return <span className="tabular-nums font-mono">{displayValue}</span>;
 };
@@ -74,7 +132,7 @@ const TypewriterText: React.FC<{
 
     setDisplayed('');
     let idx = 0;
-    const speed = 25; // ms per char
+    const speed = 22; // ms per char
     const timer = setInterval(() => {
       idx++;
       setDisplayed(text.slice(0, idx));
@@ -99,53 +157,62 @@ const TypewriterText: React.FC<{
 export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSelectSection }) => {
   const { database, setSelectedComponentId, isAdmin } = useCMS();
   const heroConfig = database.heroConfig;
-  const slides = heroConfig.slides && heroConfig.slides.length === 3 ? heroConfig.slides : [
-    {
-      discipline: 'Brand Design',
-      disciplineLabel: '01 // Brand Design',
-      title: 'Brand Systems &\nVisual Identity',
-      subtitle: 'Logo Architecture • Social Media Systems • Event Collateral',
-      tagline: 'Great design should feel invisible.',
-      description: 'Engineering monolithic vector emblems, viral educational carousels, and tactile event posters engineered for visual authority.',
-      supportingPhrase: 'We create distinctive visual identities and engaging designs that make brands stand out and connect with their audience.',
-      imageSrc: '/images/portrait-front.png',
-      metrics: [
-        { label: 'Brand Systems', value: '45+', numericValue: 45, suffix: '+' },
-        { label: 'Social Reach', value: '180M+', numericValue: 180, suffix: 'M+' },
-        { label: 'Flyer Runs', value: '120+', numericValue: 120, suffix: '+' },
-      ],
-    },
-    {
-      discipline: 'Video Editing',
-      disciplineLabel: '02 // Video Editing',
-      title: 'Cinematic Editing &\nMotion Direction',
-      subtitle: 'Commercial Trailers • DaVinci Color Science • Sound Architecture',
-      tagline: 'Pacing that pulses. Imagery that endures.',
-      description: 'Cutting commercial trailers, high-velocity automotive spots, and narrative reels with surgical sound design and DaVinci Resolve color mastering.',
-      supportingPhrase: 'Frame-accurate precision matching audio frequencies with kinetic cuts.',
-      imageSrc: '/images/video-showcase-1.jpg',
-      metrics: [
-        { label: 'Timeline Edits', value: '650+', numericValue: 650, suffix: '+' },
-        { label: 'Retention Lift', value: '42%', numericValue: 42, suffix: '%' },
-        { label: '4K Deliveries', value: '100%', numericValue: 100, suffix: '%' },
-      ],
-    },
-    {
-      discipline: 'Technical Analysis',
-      disciplineLabel: '03 // Technical Analysis',
-      title: 'Quantitative Flow &\nInstitutional Structure',
-      subtitle: 'GBP/USD Specialization • Dec Edge Execution • 1:5 RR Target',
-      tagline: 'Dec Edge Strategy. Systematic 1:5 RR execution.',
-      description: 'Deconstructing GBP/USD across Weekly, Daily, and 4H timeframes. Identifying predatory liquidity sweeps and protected order blocks with Volume Profile POC.',
-      supportingPhrase: 'Systematic execution targeting institutional order flow imbalances.',
-      imageSrc: '/images/tech-analysis-showcase-1.jpg',
-      metrics: [
-        { label: 'Target RR', value: '1:5.0', numericValue: 5, suffix: '.0 RR' },
-        { label: 'Focus Asset', value: 'GBP/USD', numericValue: 1, suffix: ' Asset' },
-        { label: 'Win Focus', value: '94%', numericValue: 94, suffix: '%' },
-      ],
-    },
-  ];
+  const slides =
+    heroConfig.slides && heroConfig.slides.length === 3
+      ? heroConfig.slides
+      : [
+          {
+            discipline: 'Brand Design' as const,
+            disciplineLabel: '01 // Brand Design',
+            title: 'Brand Systems &\nVisual Identity',
+            subtitle: 'Logo Architecture • Social Media Systems • Event Collateral',
+            tagline: 'Great design should feel invisible.',
+            description:
+              'Engineering monolithic vector emblems, viral educational carousels, and tactile event posters engineered for visual authority.',
+            supportingPhrase:
+              'We create distinctive visual identities and engaging designs that make brands stand out and connect with their audience.',
+            imageSrc: '/images/portrait-front.png',
+            metrics: [
+              { label: 'Brand Systems', value: '45+', numericValue: 45, suffix: '+' },
+              { label: 'Social Reach', value: '180M+', numericValue: 180, suffix: 'M+' },
+              { label: 'Flyer Runs', value: '120+', numericValue: 120, suffix: '+' },
+            ],
+          },
+          {
+            discipline: 'Video Editing' as const,
+            disciplineLabel: '02 // Video Editing',
+            title: 'Cinematic Editing &\nMotion Direction',
+            subtitle: 'Commercial Trailers • DaVinci Color Science • Sound Architecture',
+            tagline: 'Pacing that pulses. Imagery that endures.',
+            description:
+              'Cutting commercial trailers, high-velocity automotive spots, and narrative reels with surgical sound design and DaVinci Resolve color mastering.',
+            supportingPhrase:
+              'Frame-accurate precision matching audio frequencies with kinetic cuts.',
+            imageSrc: '/images/video-showcase-1.jpg',
+            metrics: [
+              { label: 'Timeline Edits', value: '650+', numericValue: 650, suffix: '+' },
+              { label: 'Retention Lift', value: '42%', numericValue: 42, suffix: '%' },
+              { label: '4K Deliveries', value: '100%', numericValue: 100, suffix: '%' },
+            ],
+          },
+          {
+            discipline: 'Technical Analysis' as const,
+            disciplineLabel: '03 // Technical Analysis',
+            title: 'Quantitative Flow &\nInstitutional Structure',
+            subtitle: 'GBP/USD Specialization • Dec Edge Execution • 1:5 RR Target',
+            tagline: 'Dec Edge Strategy. Systematic 1:5 RR execution.',
+            description:
+              'Deconstructing GBP/USD across Weekly, Daily, and 4H timeframes. Identifying predatory liquidity sweeps and protected order blocks with Volume Profile POC.',
+            supportingPhrase:
+              'Systematic execution targeting institutional order flow imbalances.',
+            imageSrc: '/images/tech-analysis-showcase-1.jpg',
+            metrics: [
+              { label: 'Target RR', value: '1:5.0', numericValue: 5, suffix: '.0 RR' },
+              { label: 'Focus Asset', value: 'GBP/USD', numericValue: 1, suffix: ' Asset' },
+              { label: 'Win Focus', value: '94%', numericValue: 94, suffix: '%' },
+            ],
+          },
+        ];
 
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
@@ -153,6 +220,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
   const [isPaused, setIsPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
+  const transitionTimeoutRef = useRef<number | null>(null);
 
   // Check prefers-reduced-motion
   useEffect(() => {
@@ -178,30 +246,53 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
     return () => observer.disconnect();
   }, []);
 
-  // Automatic 3-Slide Rotation (Brand Design -> Video Editing -> Technical Analysis -> Repeat)
-  // Configurable interval (5000-6000ms)
+  // Single synchronized 3-Slide Rotation (Brand Design -> Video Editing -> Technical Analysis -> Repeat)
   const intervalMs = heroConfig.intervalMs || 5500;
   useEffect(() => {
     if (!isVisible || isPaused) return;
 
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return;
 
       if (reducedMotion) {
-        setActiveSlideIndex((prev) => (prev + 1) % 3);
+        setActiveSlideIndex((prev) => (prev + 1) % slides.length);
       } else {
         setIsTransitioning(true);
-        window.setTimeout(() => {
-          setActiveSlideIndex((prev) => (prev + 1) % 3);
+        if (transitionTimeoutRef.current) {
+          window.clearTimeout(transitionTimeoutRef.current);
+        }
+        transitionTimeoutRef.current = window.setTimeout(() => {
+          setActiveSlideIndex((prev) => (prev + 1) % slides.length);
           setIsTransitioning(false);
-        }, 220);
+        }, 240);
       }
     }, intervalMs);
 
-    return () => clearInterval(timer);
-  }, [isVisible, isPaused, reducedMotion, intervalMs]);
+    return () => {
+      window.clearInterval(timer);
+      if (transitionTimeoutRef.current) {
+        window.clearTimeout(transitionTimeoutRef.current);
+      }
+    };
+  }, [isVisible, isPaused, reducedMotion, intervalMs, slides.length]);
 
   const currentSlide = slides[activeSlideIndex] || slides[0];
+  const mobileCategoryDescription =
+    MOBILE_CATEGORY_DESCRIPTIONS[currentSlide.discipline] || currentSlide.description;
+
+  const handlePointerEnter = () => {
+    // Only pause on true hover-capable fine pointers (never stick paused on mobile touch taps)
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    ) {
+      setIsPaused(true);
+    }
+  };
+
+  const handlePointerLeave = () => {
+    setIsPaused(false);
+  };
 
   const handleSelectSection = () => {
     if (isAdmin) {
@@ -217,9 +308,9 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
       ref={sectionRef}
       id="hero"
       onClick={handleSelectSection}
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      className="relative w-full bg-[#070708] pt-28 pb-16 md:pt-32 md:pb-20 lg:min-h-[92vh] flex flex-col justify-center overflow-hidden border-b border-white/[0.06]"
+      onMouseEnter={handlePointerEnter}
+      onMouseLeave={handlePointerLeave}
+      className="relative w-full bg-[#070708] pt-[68px] pb-10 lg:pt-32 lg:pb-20 lg:min-h-[92vh] flex flex-col justify-center overflow-hidden border-b border-white/[0.06]"
     >
       {/* Subtle Restrained Ambient Lighting */}
       <div
@@ -230,20 +321,156 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
         }}
       />
 
-      {/* Main Content Container */}
-      <div className="relative z-10 w-full max-w-7xl mx-auto px-6 md:px-12 my-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-          
-          {/* TEXT COLUMN: Discipline Label, Primary Headline, Concise Statement */}
-          {/* On mobile: order-2 (renders after the hero image section). On desktop: order-1 (left column) */}
-          <div className="order-2 lg:order-1 lg:col-span-6 flex flex-col justify-center">
-            {/* Stable Height Container to Prevent Layout Shifts */}
+      {/* ===================================================================== */}
+      {/* MOBILE CINEMATIC HERO (< lg): Image-First 16:9 / 60svh Stage          */}
+      {/* ===================================================================== */}
+      <div className="relative z-10 w-full lg:hidden">
+        {/* Dominant 16:9 Cinematic Image Container (~60% Mobile Viewport Height) */}
+        <div className="mobile-hero-stage relative w-full overflow-hidden bg-[#070708]">
+          {/* Pre-mounted Stacked Slides for Zero-Flicker Cinematic Crossfade */}
+          {slides.map((slide, idx) => {
+            const isCurrent = idx === activeSlideIndex;
+            const isPortrait = slide.discipline === 'Brand Design';
+            return (
+              <img
+                key={slide.discipline}
+                src={slide.imageSrc || '/images/portrait-front.png'}
+                alt={`${slide.discipline} Showcase`}
+                width={1280}
+                height={720}
+                fetchPriority={idx === 0 ? 'high' : 'auto'}
+                decoding="async"
+                aria-hidden={!isCurrent}
+                className={`absolute inset-0 w-full h-full object-cover select-none will-change-transform transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                  isPortrait ? 'object-[50%_18%]' : 'object-center'
+                } ${
+                  isCurrent
+                    ? 'opacity-100 scale-100 z-[1]'
+                    : 'opacity-0 scale-[1.04] z-0 pointer-events-none'
+                }`}
+              />
+            );
+          })}
+
+          {/* Soft Top Scrim to Blend Cleanly With Navbar */}
+          <div className="absolute inset-x-0 top-0 h-20 z-[2] pointer-events-none bg-gradient-to-b from-[#070708]/65 to-transparent" />
+
+          {/* Editorial Bottom Gradient Overlay for High-Contrast Text & Metrics */}
+          <div
+            className="absolute inset-x-0 bottom-0 h-[72%] z-[2] pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(to top, rgba(7, 7, 8, 0.96) 0%, rgba(7, 7, 8, 0.78) 38%, rgba(7, 7, 8, 0.32) 70%, rgba(7, 7, 8, 0) 100%)',
+            }}
+          />
+
+          {/* Bottom Portion Overlay: Animated Category Reveal + Integrated Metrics */}
+          <div
+            aria-live="polite"
+            className="absolute inset-x-0 bottom-0 z-[3] px-5 sm:px-8 pb-5 sm:pb-7"
+          >
+            {/* Animated Portfolio Category Title & Description (Stable Height, Zero Layout Shift) */}
+            <div className="min-h-[82px] flex flex-col justify-end">
+              <div
+                className={`flex items-center gap-2 mb-1 transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                  isTransitioning && !reducedMotion
+                    ? 'opacity-0 translate-y-2'
+                    : 'opacity-100 translate-y-0'
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-zinc-200" />
+                <span className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-300/90">
+                  0{activeSlideIndex + 1} // Discipline
+                </span>
+              </div>
+
+              <h1
+                className={`font-display font-extrabold text-3xl sm:text-4xl leading-[1.02] tracking-tight text-white transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                  isTransitioning && !reducedMotion
+                    ? 'opacity-0 translate-y-3'
+                    : 'opacity-100 translate-y-0'
+                }`}
+              >
+                {currentSlide.discipline}
+              </h1>
+
+              <p
+                className={`mt-1.5 text-[13px] sm:text-sm text-zinc-200/90 font-sans leading-snug max-w-[36ch] transition-[opacity,transform] duration-500 delay-75 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                  isTransitioning && !reducedMotion
+                    ? 'opacity-0 translate-y-2'
+                    : 'opacity-100 translate-y-0'
+                }`}
+              >
+                {mobileCategoryDescription}
+              </p>
+            </div>
+
+            {/* Integrated Portfolio Metrics Directly Over Bottom of Hero Image (No Cards/Boxes) */}
+            <div
+              className={`mt-4 pt-3.5 border-t border-white/15 grid grid-cols-3 gap-3 transition-[opacity,transform] duration-500 delay-100 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                isTransitioning && !reducedMotion
+                  ? 'opacity-0 translate-y-2'
+                  : 'opacity-100 translate-y-0'
+              }`}
+            >
+              {currentSlide.metrics.map((metric, idx) => (
+                <div key={`${activeSlideIndex}-${idx}`} className="flex flex-col min-w-0">
+                  <div className="text-lg sm:text-xl font-display font-bold text-white leading-none tracking-tight">
+                    <AnimatedMetric
+                      targetValue={metric.value}
+                      numericValue={metric.numericValue}
+                      suffix={metric.suffix}
+                      isActive={!isTransitioning}
+                      reducedMotion={reducedMotion}
+                      slideKey={`${activeSlideIndex}-${idx}`}
+                    />
+                  </div>
+                  <div className="text-[10px] font-mono text-zinc-300/80 uppercase tracking-wider truncate mt-1.5">
+                    {metric.label}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Restrained Editorial Headline & Phrase Below the Image (Zero Redundant Clutter) */}
+        <div className="px-5 sm:px-8 pt-6">
+          <p
+            className={`font-display font-bold text-xl sm:text-2xl leading-[1.12] tracking-tight text-zinc-100 min-h-[52px] transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+              isTransitioning && !reducedMotion
+                ? 'opacity-0 translate-y-1.5'
+                : 'opacity-100 translate-y-0'
+            }`}
+          >
+            {currentSlide.title.replace(/\n/g, ' ')}
+          </p>
+
+          <div className="mt-2.5 flex items-start gap-2 text-[11px] sm:text-xs font-mono text-zinc-400 min-h-[34px]">
+            <span className="text-zinc-600 shrink-0">//</span>
+            <TypewriterText
+              key={`mobile-${activeSlideIndex}-${currentSlide.supportingPhrase}`}
+              text={currentSlide.supportingPhrase || currentSlide.tagline}
+              isActive={!isTransitioning}
+              reducedMotion={reducedMotion}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* ===================================================================== */}
+      {/* DESKTOP HERO (lg+): Preserved Existing 12-Column Editorial Layout     */}
+      {/* ===================================================================== */}
+      <div className="hidden lg:block relative z-10 w-full max-w-7xl mx-auto px-12 my-auto">
+        <div className="grid grid-cols-12 gap-14 items-center">
+          {/* LEFT COLUMN: Discipline Label, Primary Headline, Concise Statement */}
+          <div className="col-span-6 flex flex-col justify-center">
             <div
               aria-live="polite"
-              className={`min-h-[200px] sm:min-h-[220px] flex flex-col justify-center transition-all duration-300 ease-out ${
+              className={`min-h-[220px] flex flex-col justify-center transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                 isTransitioning && !reducedMotion
-                  ? 'opacity-0 translate-y-1 filter blur-[1px]'
-                  : 'opacity-100 translate-y-0 filter blur-0'
+                  ? 'opacity-0 translate-y-1.5'
+                  : 'opacity-100 translate-y-0'
               }`}
             >
               {/* Discipline Label */}
@@ -258,7 +485,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
               </div>
 
               {/* Clear Primary Heading */}
-              <h1 className="font-display font-extrabold text-4xl sm:text-5xl md:text-6xl lg:text-[58px] leading-[0.98] tracking-tight text-zinc-100">
+              <h1 className="font-display font-extrabold text-[58px] leading-[0.98] tracking-tight text-zinc-100">
                 {currentSlide.title.split('\n').map((line, i) => (
                   <span key={i} className="block">
                     {line}
@@ -267,79 +494,83 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
               </h1>
 
               {/* One Concise Supporting Statement */}
-              <p className="mt-4 text-xs sm:text-sm text-zinc-400 font-sans leading-relaxed max-w-lg">
+              <p className="mt-4 text-sm text-zinc-400 font-sans leading-relaxed max-w-lg">
                 {currentSlide.description}
               </p>
             </div>
           </div>
 
-          {/* MEDIA + METRICS COLUMN: Hero Picture, Metrics, and Supporting Phrase Just Below It */}
-          {/* On mobile: order-1 (renders first at the top of the hero). On desktop: order-2 (right column) */}
-          <div className="order-1 lg:order-2 lg:col-span-6 flex flex-col items-center justify-center">
+          {/* RIGHT COLUMN: Hero Picture, Metrics, and Supporting Phrase Below */}
+          <div className="col-span-6 flex flex-col items-center justify-center">
             {/* Hero Image Presentation */}
-            <div className="relative w-full max-w-lg lg:max-w-none aspect-[16/10] sm:aspect-[16/9] rounded-2xl overflow-hidden bg-[#0a0a0d] border border-white/[0.08] shadow-[0_20px_60px_rgba(0,0,0,0.85)] flex items-center justify-center">
+            <div className="relative w-full aspect-[16/9] rounded-2xl overflow-hidden bg-[#0a0a0d] border border-white/[0.08] shadow-[0_20px_60px_rgba(0,0,0,0.85)] flex items-center justify-center">
               {/* Subtle Ambient Glow Behind Subject */}
               <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.06)_0%,transparent_70%)]" />
 
               {/* Main Image with Restrained Crossfade */}
-              <img
-                key={currentSlide.imageSrc}
-                src={currentSlide.imageSrc || '/images/portrait-front.png'}
-                alt={`${currentSlide.discipline} Showcase`}
-                width={1024}
-                height={576}
-                fetchPriority="high"
-                decoding="async"
-                className={`w-full h-full object-contain object-center select-none transition-opacity duration-300 ${
-                  isTransitioning && !reducedMotion ? 'opacity-40 scale-[0.99]' : 'opacity-100 scale-100'
-                }`}
-              />
+              {slides.map((slide, idx) => {
+                const isCurrent = idx === activeSlideIndex;
+                return (
+                  <img
+                    key={`desktop-${slide.discipline}`}
+                    src={slide.imageSrc || '/images/portrait-front.png'}
+                    alt={`${slide.discipline} Showcase`}
+                    width={1024}
+                    height={576}
+                    fetchPriority={idx === 0 ? 'high' : 'auto'}
+                    decoding="async"
+                    aria-hidden={!isCurrent}
+                    className={`absolute inset-0 w-full h-full object-contain object-center select-none transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                      isCurrent
+                        ? 'opacity-100 scale-100 z-[1]'
+                        : 'opacity-0 scale-[0.99] z-0 pointer-events-none'
+                    }`}
+                  />
+                );
+              })}
 
               {/* Natural Edge Vignette */}
-              <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-[#070708]/80 via-transparent to-[#070708]/30" />
+              <div className="absolute inset-0 z-[2] pointer-events-none bg-gradient-to-t from-[#070708]/80 via-transparent to-[#070708]/30" />
 
               {/* Minimalist Bottom-Right Tag */}
-              <div className="absolute bottom-3 right-4 px-2.5 py-1 rounded bg-black/60 backdrop-blur-md border border-white/10 text-[10px] font-mono text-zinc-400">
+              <div className="absolute bottom-3 right-4 z-[3] px-2.5 py-1 rounded bg-black/60 backdrop-blur-md border border-white/10 text-[10px] font-mono text-zinc-400">
                 {currentSlide.discipline}
               </div>
             </div>
 
             {/* Metrics & Supporting Phrase Positioned Just Below the Hero Section Picture */}
-            <div className="w-full max-w-lg lg:max-w-none mt-6 pt-5 border-t border-white/[0.08]">
-              {/* Numerical Metrics: No card backgrounds, borders, or shadows */}
-              <div className="grid grid-cols-3 gap-4 sm:gap-6">
+            <div className="w-full mt-6 pt-5 border-t border-white/[0.08]">
+              <div className="grid grid-cols-3 gap-6">
                 {currentSlide.metrics.map((metric, idx) => (
-                  <div key={idx} className="flex flex-col">
+                  <div key={`desktop-${activeSlideIndex}-${idx}`} className="flex flex-col">
                     <div className="text-[11px] font-mono text-zinc-500 uppercase tracking-wider truncate">
                       {metric.label}
                     </div>
-                    <div className="text-xl sm:text-2xl font-display font-bold text-zinc-100 mt-1">
+                    <div className="text-2xl font-display font-bold text-zinc-100 mt-1">
                       <AnimatedMetric
                         targetValue={metric.value}
                         numericValue={metric.numericValue}
                         suffix={metric.suffix}
                         isActive={!isTransitioning}
                         reducedMotion={reducedMotion}
+                        slideKey={`desktop-${activeSlideIndex}-${idx}`}
                       />
                     </div>
                   </div>
                 ))}
               </div>
 
-              {/* Supporting Phrase Typewriter: Just Below the Metrics */}
-              <div className="mt-4 flex items-start sm:items-center gap-2 text-xs font-mono text-zinc-400 min-h-[24px]">
-                <span className="text-zinc-600 shrink-0 mt-0.5 sm:mt-0">//</span>
+              <div className="mt-4 flex items-center gap-2 text-xs font-mono text-zinc-400 min-h-[24px]">
+                <span className="text-zinc-600 shrink-0">//</span>
                 <TypewriterText
-                  key={`${activeSlideIndex}-${currentSlide.supportingPhrase}`}
+                  key={`desktop-${activeSlideIndex}-${currentSlide.supportingPhrase}`}
                   text={currentSlide.supportingPhrase || currentSlide.tagline}
                   isActive={!isTransitioning}
                   reducedMotion={reducedMotion}
                 />
               </div>
             </div>
-
           </div>
-
         </div>
       </div>
     </section>

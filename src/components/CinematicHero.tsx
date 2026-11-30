@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Pencil } from 'lucide-react';
 import { useCMS } from '../context/CMSContext';
+import { useEditorPreview } from '../context/CMSEditorContext';
 
 // Concise editorial mobile category descriptions
 const MOBILE_CATEGORY_DESCRIPTIONS: Record<string, string> = {
@@ -155,7 +157,8 @@ const TypewriterText: React.FC<{
 };
 
 export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSelectSection }) => {
-  const { database, setSelectedComponentId, isAdmin } = useCMS();
+  const { database } = useCMS();
+  const { isEditorPreview, selectedComponentId, selectComponent } = useEditorPreview();
   const heroConfig = database.heroConfig;
   const slides =
     heroConfig.slides && heroConfig.slides.length === 3
@@ -246,10 +249,24 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
     return () => observer.disconnect();
   }, []);
 
+  // Sync active slide when a specific hero slide is selected in the CMS Admin Editor
+  const isEditingHeroSlide =
+    isEditorPreview && Boolean(selectedComponentId?.startsWith('hero-slide-'));
+
+  useEffect(() => {
+    if (isEditorPreview && selectedComponentId?.startsWith('hero-slide-')) {
+      const idx = parseInt(selectedComponentId.replace('hero-slide-', ''), 10);
+      if (!Number.isNaN(idx) && idx >= 0 && idx < slides.length) {
+        setActiveSlideIndex(idx);
+        setIsTransitioning(false);
+      }
+    }
+  }, [isEditorPreview, selectedComponentId, slides.length]);
+
   // Single synchronized 3-Slide Rotation (Brand Design -> Video Editing -> Technical Analysis -> Repeat)
   const intervalMs = heroConfig.intervalMs || 5500;
   useEffect(() => {
-    if (!isVisible || isPaused) return;
+    if (!isVisible || isPaused || isEditingHeroSlide) return;
 
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return;
@@ -274,11 +291,13 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
         window.clearTimeout(transitionTimeoutRef.current);
       }
     };
-  }, [isVisible, isPaused, reducedMotion, intervalMs, slides.length]);
+  }, [isVisible, isPaused, isEditingHeroSlide, reducedMotion, intervalMs, slides.length]);
 
   const currentSlide = slides[activeSlideIndex] || slides[0];
   const mobileCategoryDescription =
-    MOBILE_CATEGORY_DESCRIPTIONS[currentSlide.discipline] || currentSlide.description;
+    currentSlide.mobileDescription ||
+    MOBILE_CATEGORY_DESCRIPTIONS[currentSlide.discipline] ||
+    currentSlide.description;
 
   const handlePointerEnter = () => {
     // Only pause on true hover-capable fine pointers (never stick paused on mobile touch taps)
@@ -295,13 +314,17 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
   };
 
   const handleSelectSection = () => {
-    if (isAdmin) {
-      setSelectedComponentId('hero');
+    if (isEditorPreview) {
+      selectComponent(`hero-slide-${activeSlideIndex}`);
     }
     if (onSelectSection) {
       onSelectSection();
     }
   };
+
+  const isHeroSelected =
+    isEditorPreview &&
+    (selectedComponentId === 'hero' || selectedComponentId?.startsWith('hero-slide-'));
 
   return (
     <section
@@ -310,8 +333,52 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
       onClick={handleSelectSection}
       onMouseEnter={handlePointerEnter}
       onMouseLeave={handlePointerLeave}
-      className="relative w-full bg-[#070708] pt-[68px] pb-10 lg:pt-32 lg:pb-20 lg:min-h-[92vh] flex flex-col justify-center overflow-hidden border-b border-white/[0.06]"
+      className={`relative w-full bg-[#070708] ${
+        isEditorPreview ? 'pt-10 pb-10 lg:pt-16 lg:pb-16 cursor-pointer group/hero' : 'pt-[68px] pb-10 lg:pt-32 lg:pb-20 lg:min-h-[92vh]'
+      } flex flex-col justify-center overflow-hidden border-b border-white/[0.06] ${
+        isHeroSelected ? 'ring-2 ring-inset ring-emerald-400/80' : isEditorPreview ? 'hover:ring-1 hover:ring-inset hover:ring-white/25' : ''
+      }`}
     >
+      {/* Editor-Only Quick Slide Switcher Bar (Never shown on public site) */}
+      {isEditorPreview && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-3 right-3 z-30 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-[10px] font-mono"
+        >
+          <span className="inline-flex items-center gap-1 text-emerald-400 px-1.5">
+            <Pencil className="w-2.5 h-2.5" />
+            Hero:
+          </span>
+          {slides.map((s, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => {
+                setActiveSlideIndex(idx);
+                selectComponent(`hero-slide-${idx}`);
+              }}
+              className={`px-2 py-0.5 rounded-full transition-colors ${
+                selectedComponentId === `hero-slide-${idx}` || activeSlideIndex === idx
+                  ? 'bg-emerald-400 text-zinc-950 font-bold'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {idx + 1}. {s.discipline.split(' ')[0]}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => selectComponent('hero')}
+            className={`px-2 py-0.5 rounded-full transition-colors ${
+              selectedComponentId === 'hero'
+                ? 'bg-zinc-100 text-zinc-950 font-bold'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            Timing
+          </button>
+        </div>
+      )}
       {/* Subtle Restrained Ambient Lighting */}
       <div
         className="absolute inset-0 pointer-events-none"

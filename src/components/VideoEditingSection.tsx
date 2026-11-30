@@ -8,8 +8,10 @@ import {
   Film,
   ExternalLink,
   Clock,
+  Pencil,
 } from 'lucide-react';
 import { useCMS } from '../context/CMSContext';
+import { useEditorPreview } from '../context/CMSEditorContext';
 import { INITIAL_SITE_CONTENT } from '../data/initialCmsData';
 import type { VideoProject, VideoGridItem } from '../types';
 
@@ -81,7 +83,14 @@ function getSectionVideos(section: VideoProject): VideoGridItem[] {
 }
 
 export const VideoEditingSection: React.FC = () => {
-  const { database, setSelectedComponentId, isAdmin } = useCMS();
+  const { database } = useCMS();
+  const {
+    isEditorPreview,
+    selectedComponentId,
+    selectComponent,
+    focusedVideoClipIndex,
+    setFocusedVideoClipIndex,
+  } = useEditorPreview();
   const headers = database.siteContent?.sectionHeaders || INITIAL_SITE_CONTENT.sectionHeaders;
   const videoSections = database.videoProjects;
 
@@ -97,6 +106,16 @@ export const VideoEditingSection: React.FC = () => {
     index: number;
   } | null>(null);
 
+  // Auto-expand the video section being edited inside CMS preview
+  useEffect(() => {
+    if (isEditorPreview && selectedComponentId?.startsWith('video-')) {
+      const id = selectedComponentId.replace('video-', '');
+      if (videoSections.some((s) => s.id === id)) {
+        setExpandedSectionId(id);
+      }
+    }
+  }, [isEditorPreview, selectedComponentId, videoSections]);
+
   // Keep expandedSectionId valid if sections change via CMS
   useEffect(() => {
     if (
@@ -109,17 +128,20 @@ export const VideoEditingSection: React.FC = () => {
 
   const handleToggleSection = (section: VideoProject) => {
     setExpandedSectionId((prev) => (prev === section.id ? null : section.id));
-    if (isAdmin) {
-      setSelectedComponentId(`video-${section.id}`);
+    if (isEditorPreview) {
+      setFocusedVideoClipIndex(null);
+      selectComponent(`video-${section.id}`);
     }
   };
 
   const openVideo = (section: VideoProject, index: number) => {
+    if (isEditorPreview) {
+      selectComponent(`video-${section.id}`);
+      setFocusedVideoClipIndex(index);
+      return;
+    }
     const videos = getSectionVideos(section);
     setActivePlayer({ section, videos, index });
-    if (isAdmin) {
-      setSelectedComponentId(`video-${section.id}`);
-    }
   };
 
   const closePlayer = useCallback(() => {
@@ -155,20 +177,39 @@ export const VideoEditingSection: React.FC = () => {
   const activeResolved = activeClip ? resolveVideoSource(activeClip.videoUrl) : { kind: 'none' as const };
   const isActiveVertical = activeClip?.aspectRatio === '9:16';
 
+  const isSectionHeaderSelected = isEditorPreview && selectedComponentId === 'section-video';
+
   return (
     <section
       id="video-editing"
-      className="relative w-full py-20 md:py-24 bg-[#09090c] border-b border-white/[0.06] overflow-hidden"
+      className={`relative w-full py-20 md:py-24 bg-[#09090c] border-b border-white/[0.06] overflow-hidden ${
+        isSectionHeaderSelected ? 'ring-2 ring-inset ring-emerald-400/70' : ''
+      }`}
     >
       <div className="max-w-7xl mx-auto px-6 md:px-12 relative z-10">
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-10 border-b border-white/[0.08]">
+        <div
+          onClick={() => {
+            if (isEditorPreview) selectComponent('section-video');
+          }}
+          className={`flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-10 border-b border-white/[0.08] ${
+            isEditorPreview
+              ? 'cursor-pointer rounded-xl p-3 -mx-3 transition-all hover:bg-white/[0.02] hover:ring-1 hover:ring-white/20'
+              : ''
+          }`}
+        >
           <div>
             <div className="flex items-center gap-2 mb-2">
               <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" />
               <span className="text-xs font-mono uppercase tracking-widest text-zinc-400">
                 {headers.videoEyebrow}
               </span>
+              {isEditorPreview && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[9px] font-mono uppercase">
+                  <Pencil className="w-2.5 h-2.5" />
+                  Edit Section Header
+                </span>
+              )}
             </div>
             <h2 className="font-display font-bold text-2xl sm:text-3xl md:text-4xl text-zinc-100 tracking-tight leading-[1.12]">
               {headers.videoTitle}
@@ -188,12 +229,16 @@ export const VideoEditingSection: React.FC = () => {
             const cover = section.coverImage || section.image || '/images/video-showcase-1.jpg';
             const isVerticalSection =
               videos.length > 0 && videos.every((v) => v.aspectRatio === '9:16');
+            const isVideoSectionSelected =
+              isEditorPreview && selectedComponentId === `video-${section.id}`;
 
             return (
               <div
                 key={section.id}
                 className={`rounded-2xl border transition-all duration-200 overflow-hidden ${
-                  isOpen
+                  isVideoSectionSelected
+                    ? 'bg-[#0d0d12] border-emerald-400 ring-2 ring-emerald-400/60 shadow-2xl'
+                    : isOpen
                     ? 'bg-[#0d0d12] border-white/[0.16] shadow-2xl'
                     : 'bg-[#0b0b0f] border-white/[0.07] hover:border-white/[0.15]'
                 }`}
@@ -263,10 +308,12 @@ export const VideoEditingSection: React.FC = () => {
                   <div className="px-5 sm:px-6 pb-6 pt-2 border-t border-white/[0.07]">
                     <div className="flex items-center justify-between mb-4 pt-2">
                       <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-500">
-                        Recent Projects — {section.title}
+                        {headers.videoGridLabel || 'Recent Projects'} — {section.title}
                       </span>
                       <span className="text-[11px] font-mono text-zinc-500">
-                        Click any video to play
+                        {isEditorPreview
+                          ? 'Click any card to edit in CMS'
+                          : headers.videoGridHint || 'Click any video to play'}
                       </span>
                     </div>
 
@@ -275,14 +322,20 @@ export const VideoEditingSection: React.FC = () => {
                       {videos.map((clip, clipIdx) => {
                         const thumb = clip.thumbnail || cover;
                         const isVerticalCard = isVerticalSection || clip.aspectRatio === '9:16';
+                        const isClipFocused =
+                          isVideoSectionSelected && focusedVideoClipIndex === clipIdx;
 
                         return (
                           <button
                             key={clip.id || clipIdx}
                             type="button"
                             onClick={() => openVideo(section, clipIdx)}
-                            aria-label={`Play ${clip.title}`}
-                            className="group relative flex flex-col text-left bg-[#09090d] rounded-xl overflow-hidden border border-white/[0.08] hover:border-white/[0.24] transition-all duration-200 shadow-lg focus:outline-none focus:ring-2 focus:ring-zinc-400/50"
+                            aria-label={isEditorPreview ? `Edit ${clip.title}` : `Play ${clip.title}`}
+                            className={`group relative flex flex-col text-left bg-[#09090d] rounded-xl overflow-hidden border transition-all duration-200 shadow-lg focus:outline-none focus:ring-2 focus:ring-zinc-400/50 ${
+                              isClipFocused
+                                ? 'border-emerald-400 ring-2 ring-emerald-400/70'
+                                : 'border-white/[0.08] hover:border-white/[0.24]'
+                            }`}
                           >
                             {/* Clickable Video Thumbnail Frame */}
                             <div

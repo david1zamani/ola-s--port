@@ -1,13 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import type {
-  CMSDatabase,
-  HeroConfig,
-  BrandProject,
-  VideoProject,
-  TradingCategory,
-  TradeRecord,
-  SiteSectionConfig,
-} from '../types';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import type { CMSDatabase } from '../types';
 import {
   INITIAL_HERO_CONFIG,
   INITIAL_BRAND_PROJECTS,
@@ -34,13 +26,15 @@ interface CMSContextType {
   database: CMSDatabase;
   isLoading: boolean;
   isSaving: boolean;
+  hasUnsavedChanges: boolean;
   isAdmin: boolean;
   adminToken: string | null;
   previewMode: 'published' | 'draft';
   setPreviewMode: (mode: 'published' | 'draft') => void;
   login: (password: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
-  saveDraft: (patch: Partial<CMSDatabase>) => Promise<boolean>;
+  saveDraft: (patch: Partial<CMSDatabase>, options?: { immediate?: boolean }) => Promise<boolean>;
+  flushSave: () => Promise<boolean>;
   publishAll: () => Promise<boolean>;
   setItemStatus: (
     collection: 'brandProjects' | 'videoProjects' | 'tradingCategories' | 'tradeRecords',
@@ -67,12 +61,23 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [database, setDatabase] = useState<CMSDatabase>(DEFAULT_DATABASE);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(() => {
     return localStorage.getItem('ods_admin_token');
   });
   const [isAdmin, setIsAdmin] = useState(false);
   const [previewMode, setPreviewMode] = useState<'published' | 'draft'>('draft');
-  const [selectedComponentId, setSelectedComponentId] = useState<string | null>('hero');
+  const [selectedComponentId, setSelectedComponentId] = useState<string | null>('site-branding');
+
+  // Refs to eliminate rapid-typing network race conditions
+  const databaseRef = useRef<CMSDatabase>(DEFAULT_DATABASE);
+  const pendingPatchRef = useRef<Partial<CMSDatabase>>({});
+  const debounceTimerRef = useRef<number | null>(null);
+  const saveSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    databaseRef.current = database;
+  }, [database]);
 
   // Verify stored token on boot
   useEffect(() => {
@@ -109,7 +114,17 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const res = await fetch(url, { headers });
       if (res.ok) {
         const data = (await res.json()) as CMSDatabase;
-        setDatabase({ ...data, siteContent: mergeSiteContent(data.siteContent) });
+        const normalized: CMSDatabase = {
+          ...DEFAULT_DATABASE,
+          ...data,
+          siteSections:
+            data.siteSections && data.siteSections.length > 0
+              ? data.siteSections
+              : INITIAL_SITE_SECTIONS,
+          siteContent: mergeSiteContent(data.siteContent),
+        };
+        databaseRef.current = normalized;
+        setDatabase(normalized);
       }
     } catch (err) {
       console.error('[CMS Context] Failed to fetch content:', err);
@@ -121,6 +136,76 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     void refreshContent();
   }, [refreshContent]);
+
+  const sendPatchToServer = useCallback(
+    async (patchToSend: Partial<CMSDatabase>): Promise<boolean> => {
+      if (!adminToken || Object.keys(patchToSend).length === 0) return true;
+      const mySeq = ++saveSeqRef.current;
+      setIsSaving(true);
+      try {
+        const res = await fetch(cmsUrl('/save'), {
+          method: 'POST',
+          headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify(patchToSend),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          // Only hydrate from server if no newer local edits happened while in-flight
+          if (mySeq === saveSeqRef.current) {
+            if (data.database) {
+              const normalized: CMSDatabase = {
+                ...DEFAULT_DATABASE,
+                ...data.database,
+                siteSections:
+                  data.database.siteSections && data.database.siteSections.length > 0
+                    ? data.database.siteSections
+                    : databaseRef.current.siteSections,
+                siteContent: mergeSiteContent(data.database.siteContent),
+              };
+              databaseRef.current = normalized;
+              setDatabase(normalized);
+            }
+            if (Object.keys(pendingPatchRef.current).length === 0) {
+              setHasUnsavedChanges(false);
+            }
+          }
+          return true;
+        }
+        return false;
+      } catch (err) {
+        console.error('[CMS] Save failed:', err);
+        return false;
+      } finally {
+        if (mySeq === saveSeqRef.current) {
+          setIsSaving(false);
+        }
+      }
+    },
+    [adminToken]
+  );
+
+  const flushSave = useCallback(async (): Promise<boolean> => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const patch = pendingPatchRef.current;
+    pendingPatchRef.current = {};
+    if (Object.keys(patch).length === 0) {
+      // Explicitly persist current full database snapshot if user clicked Save Draft
+      const snapshot: Partial<CMSDatabase> = {
+        heroConfig: databaseRef.current.heroConfig,
+        brandProjects: databaseRef.current.brandProjects,
+        videoProjects: databaseRef.current.videoProjects,
+        tradingCategories: databaseRef.current.tradingCategories,
+        tradeRecords: databaseRef.current.tradeRecords,
+        siteSections: databaseRef.current.siteSections,
+        siteContent: databaseRef.current.siteContent,
+      };
+      return sendPatchToServer(snapshot);
+    }
+    return sendPatchToServer(patch);
+  }, [sendPatchToServer]);
 
   const login = async (password: string) => {
     try {
@@ -143,47 +228,80 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = () => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    pendingPatchRef.current = {};
+    setHasUnsavedChanges(false);
     setAdminToken(null);
     setIsAdmin(false);
     localStorage.removeItem('ods_admin_token');
     void refreshContent();
   };
 
-  const saveDraft = async (patch: Partial<CMSDatabase>): Promise<boolean> => {
-    if (!adminToken) return false;
-    setIsSaving(true);
-    try {
-      // Optimistic update
-      setDatabase((prev) => ({ ...prev, ...patch, lastSavedAt: new Date().toISOString() }));
+  const saveDraft = useCallback(
+    async (
+      patch: Partial<CMSDatabase>,
+      options?: { immediate?: boolean }
+    ): Promise<boolean> => {
+      if (!adminToken) return false;
 
-      const res = await fetch(cmsUrl('/save'), {
-        method: 'POST',
-        headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify(patch),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.database) {
-          setDatabase({
-            ...data.database,
-            siteContent: mergeSiteContent(data.database.siteContent),
-          });
+      // 1. Apply immediately to local state so typing feels instantaneous
+      const nextDb: CMSDatabase = {
+        ...databaseRef.current,
+        ...patch,
+        lastSavedAt: new Date().toISOString(),
+      };
+      databaseRef.current = nextDb;
+      setDatabase(nextDb);
+      setHasUnsavedChanges(true);
+
+      // 2. Accumulate patch
+      pendingPatchRef.current = {
+        ...pendingPatchRef.current,
+        ...patch,
+      };
+
+      // Invalidate any older in-flight response
+      saveSeqRef.current++;
+
+      if (options?.immediate) {
+        if (debounceTimerRef.current !== null) {
+          window.clearTimeout(debounceTimerRef.current);
+          debounceTimerRef.current = null;
         }
-        return true;
+        const toSend = pendingPatchRef.current;
+        pendingPatchRef.current = {};
+        return sendPatchToServer(toSend);
       }
-      return false;
-    } catch (err) {
-      console.error('[CMS] Save failed:', err);
-      return false;
-    } finally {
-      setIsSaving(false);
-    }
-  };
+
+      // 3. Debounce rapid keystrokes into clean single network sync (350ms)
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+      return new Promise<boolean>((resolve) => {
+        debounceTimerRef.current = window.setTimeout(async () => {
+          debounceTimerRef.current = null;
+          const toSend = pendingPatchRef.current;
+          pendingPatchRef.current = {};
+          const ok = await sendPatchToServer(toSend);
+          resolve(ok);
+        }, 350);
+      });
+    },
+    [adminToken, sendPatchToServer]
+  );
 
   const publishAll = async (): Promise<boolean> => {
     if (!adminToken) return false;
     setIsSaving(true);
     try {
+      // Ensure any debounced draft edits are saved to Supabase before publishing
+      if (debounceTimerRef.current !== null || Object.keys(pendingPatchRef.current).length > 0) {
+        await flushSave();
+      }
+
       const res = await fetch(cmsUrl('/publish'), {
         method: 'POST',
         headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
@@ -192,11 +310,15 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (res.ok) {
         const data = await res.json();
         if (data.database) {
-          setDatabase({
+          const normalized: CMSDatabase = {
+            ...DEFAULT_DATABASE,
             ...data.database,
             siteContent: mergeSiteContent(data.database.siteContent),
-          });
+          };
+          databaseRef.current = normalized;
+          setDatabase(normalized);
         }
+        setHasUnsavedChanges(false);
         return true;
       }
       return false;
@@ -224,10 +346,13 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (res.ok) {
         const data = await res.json();
         if (data.database) {
-          setDatabase({
+          const normalized: CMSDatabase = {
+            ...DEFAULT_DATABASE,
             ...data.database,
             siteContent: mergeSiteContent(data.database.siteContent),
-          });
+          };
+          databaseRef.current = normalized;
+          setDatabase(normalized);
         }
         return true;
       }
@@ -257,7 +382,9 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         });
         map.forEach((item) => reordered.push({ ...item, order: reordered.length }));
-        return { ...prev, [collection]: reordered };
+        const next = { ...prev, [collection]: reordered };
+        databaseRef.current = next;
+        return next;
       });
 
       const res = await fetch(cmsUrl('/reorder'), {
@@ -268,10 +395,13 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (res.ok) {
         const data = await res.json();
         if (data.database) {
-          setDatabase({
+          const normalized: CMSDatabase = {
+            ...DEFAULT_DATABASE,
             ...data.database,
             siteContent: mergeSiteContent(data.database.siteContent),
-          });
+          };
+          databaseRef.current = normalized;
+          setDatabase(normalized);
         }
         return true;
       }
@@ -346,6 +476,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         database,
         isLoading,
         isSaving,
+        hasUnsavedChanges,
         isAdmin,
         adminToken,
         previewMode,
@@ -353,6 +484,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         login,
         logout,
         saveDraft,
+        flushSave,
         publishAll,
         setItemStatus,
         reorder,

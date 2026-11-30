@@ -16,12 +16,13 @@ export interface HeroMetric {
 }
 
 export interface HeroSlideConfig {
-  discipline: 'Brand Design' | 'Video Editing' | 'Technical Analysis';
+  discipline: string;
   disciplineLabel: string;
   title: string;
   subtitle: string;
   tagline: string;
   description: string;
+  mobileDescription?: string;
   supportingPhrase: string;
   imageSrc: string;
   metrics: HeroMetric[];
@@ -62,6 +63,7 @@ export interface BrandProject {
   title: string;
   client: string;
   category: BrandCategory;
+  badgeLabel?: string;
   year: string;
   shortCaption?: string;
   description: string;
@@ -176,6 +178,11 @@ export interface SocialLinkItem {
   url: string;
 }
 
+export interface NavLinkItem {
+  id: string;
+  label: string;
+}
+
 export interface SiteContentConfig {
   branding: {
     logoImage: string;
@@ -183,6 +190,7 @@ export interface SiteContentConfig {
     navCtaLabel: string;
     mobileFooterLeft: string;
     mobileFooterRight: string;
+    navLinks?: NavLinkItem[];
   };
   sectionHeaders: {
     brandEyebrow: string;
@@ -190,16 +198,27 @@ export interface SiteContentConfig {
     brandTabLogos: string;
     brandTabSocial: string;
     brandTabFlyers: string;
+    brandCardCta?: string;
+    brandShowMoreLabel?: string;
+    brandShowLessLabel?: string;
     videoEyebrow: string;
     videoTitle: string;
+    videoGridLabel?: string;
+    videoGridHint?: string;
     analysisEyebrow: string;
     analysisTitle: string;
     analysisSubtitle: string;
+    analysisMetricHighLabel?: string;
+    analysisMetricSpreadLabel?: string;
+    analysisCardCta?: string;
+    analysisTerminalCta?: string;
+    analysisMethodologyLabel?: string;
   };
   workflow: {
     eyebrow: string;
     heading: string;
     description: string;
+    deliverablesLabel?: string;
     steps: WorkflowStep[];
   };
   about: {
@@ -227,6 +246,11 @@ export interface SiteContentConfig {
     socials: SocialLinkItem[];
     disciplines: string[];
     budgetOptions: string[];
+    formDisciplineLabel?: string;
+    formNameLabel?: string;
+    formEmailLabel?: string;
+    formBudgetLabel?: string;
+    formMessageLabel?: string;
     submitLabel: string;
     successTitle: string;
     successMessage: string;
@@ -234,6 +258,8 @@ export interface SiteContentConfig {
   footer: {
     studioName: string;
     disciplinesLine: string;
+    localTimeLabel?: string;
+    backToTopLabel?: string;
     statusLabel: string;
     statusValue: string;
     recognitionLabel: string;

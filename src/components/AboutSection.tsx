@@ -1,6 +1,7 @@
 import React from 'react';
-import { Award, Zap, Shield, Compass } from 'lucide-react';
+import { Award, Zap, Shield, Compass, Pencil } from 'lucide-react';
 import { useCMS } from '../context/CMSContext';
+import { useEditorPreview } from '../context/CMSEditorContext';
 import { INITIAL_SITE_CONTENT } from '../data/initialCmsData';
 
 const PILLAR_ICONS = {
@@ -11,17 +12,31 @@ const PILLAR_ICONS = {
 };
 
 export const AboutSection: React.FC = () => {
-  const { database, isAdmin, setSelectedComponentId } = useCMS();
+  const { database } = useCMS();
+  const { isEditorPreview, selectedComponentId, selectComponent } = useEditorPreview();
   const about = database.siteContent?.about || INITIAL_SITE_CONTENT.about;
+  const isSectionSelected = isEditorPreview && selectedComponentId === 'site-about';
 
   return (
     <section
       id="about"
       onClick={() => {
-        if (isAdmin) setSelectedComponentId('site-about');
+        if (isEditorPreview) selectComponent('site-about');
       }}
-      className="relative w-full py-16 md:py-20 bg-[#09090c] border-b border-white/[0.06] overflow-hidden"
+      className={`relative w-full py-16 md:py-20 bg-[#09090c] border-b border-white/[0.06] overflow-hidden ${
+        isSectionSelected
+          ? 'ring-2 ring-inset ring-emerald-400/80'
+          : isEditorPreview
+          ? 'hover:ring-1 hover:ring-inset hover:ring-white/25 cursor-pointer'
+          : ''
+      }`}
     >
+      {isEditorPreview && (
+        <span className="absolute top-3 right-3 z-20 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[9px] font-mono uppercase">
+          <Pencil className="w-2.5 h-2.5" />
+          Edit About Section
+        </span>
+      )}
       <div className="max-w-7xl mx-auto px-6 md:px-12 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Column: Studio Identity Card (CMS Editable Image & Badges) */}

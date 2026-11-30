@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { Copy, Check, Send, ArrowUpRight } from 'lucide-react';
+import { Copy, Check, Send, ArrowUpRight, Pencil } from 'lucide-react';
 import { useCMS } from '../context/CMSContext';
+import { useEditorPreview } from '../context/CMSEditorContext';
 import { INITIAL_SITE_CONTENT } from '../data/initialCmsData';
 
 export const ContactSection: React.FC = () => {
-  const { database, isAdmin, setSelectedComponentId } = useCMS();
+  const { database } = useCMS();
+  const { isEditorPreview, selectedComponentId, selectComponent } = useEditorPreview();
   const contact = database.siteContent?.contact || INITIAL_SITE_CONTENT.contact;
+  const isSectionSelected = isEditorPreview && selectedComponentId === 'site-contact';
   const disciplines =
     contact.disciplines && contact.disciplines.length > 0
       ? contact.disciplines
@@ -61,10 +64,22 @@ export const ContactSection: React.FC = () => {
     <section
       id="contact"
       onClick={() => {
-        if (isAdmin) setSelectedComponentId('site-contact');
+        if (isEditorPreview) selectComponent('site-contact');
       }}
-      className="relative w-full py-16 md:py-20 bg-[#070708] overflow-hidden"
+      className={`relative w-full py-16 md:py-20 bg-[#070708] overflow-hidden ${
+        isSectionSelected
+          ? 'ring-2 ring-inset ring-emerald-400/80'
+          : isEditorPreview
+          ? 'hover:ring-1 hover:ring-inset hover:ring-white/25 cursor-pointer'
+          : ''
+      }`}
     >
+      {isEditorPreview && (
+        <span className="absolute top-3 right-3 z-20 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[9px] font-mono uppercase">
+          <Pencil className="w-2.5 h-2.5" />
+          Edit Contact Section
+        </span>
+      )}
       <div className="max-w-7xl mx-auto px-6 md:px-12 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           {/* Left Column: Direct Inquiry Trigger */}
@@ -160,7 +175,7 @@ export const ContactSection: React.FC = () => {
                 {/* Discipline Selector */}
                 <div>
                   <label className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 block mb-2.5">
-                    Select Discipline Scope
+                    {contact.formDisciplineLabel || 'Select Discipline Scope'}
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {disciplines.map((d) => (
@@ -187,7 +202,7 @@ export const ContactSection: React.FC = () => {
                       htmlFor="contact-name"
                       className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 block mb-1.5"
                     >
-                      Your Name
+                      {contact.formNameLabel || 'Your Name'}
                     </label>
                     <input
                       id="contact-name"
@@ -204,7 +219,7 @@ export const ContactSection: React.FC = () => {
                       htmlFor="contact-email"
                       className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 block mb-1.5"
                     >
-                      Email Address
+                      {contact.formEmailLabel || 'Email Address'}
                     </label>
                     <input
                       id="contact-email"
@@ -224,7 +239,7 @@ export const ContactSection: React.FC = () => {
                     htmlFor="contact-budget"
                     className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 block mb-1.5"
                   >
-                    Estimated Budget Tier
+                    {contact.formBudgetLabel || 'Estimated Budget Tier'}
                   </label>
                   <select
                     id="contact-budget"
@@ -246,7 +261,7 @@ export const ContactSection: React.FC = () => {
                     htmlFor="contact-message"
                     className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 block mb-1.5"
                   >
-                    Project Vision &amp; Objectives
+                    {contact.formMessageLabel || 'Project Vision & Objectives'}
                   </label>
                   <textarea
                     id="contact-message"

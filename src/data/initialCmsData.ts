@@ -19,6 +19,7 @@ export const INITIAL_HERO_CONFIG: HeroConfig = {
       tagline: 'Great design should feel invisible.',
       description:
         'Engineering monolithic vector emblems, viral educational carousels, and tactile event posters engineered for visual authority.',
+      mobileDescription: 'Visual identities, creative direction and brand systems.',
       supportingPhrase:
         'We create distinctive visual identities and engaging designs that make brands stand out and connect with their audience.',
       imageSrc: '/images/portrait-front.png',
@@ -36,6 +37,7 @@ export const INITIAL_HERO_CONFIG: HeroConfig = {
       tagline: 'Pacing that pulses. Imagery that endures.',
       description:
         'Cutting commercial trailers, high-velocity automotive spots, and narrative reels with surgical sound design and DaVinci Resolve color mastering.',
+      mobileDescription: 'Cinematic storytelling, motion graphics and visual experiences.',
       supportingPhrase: 'Frame-accurate precision matching audio frequencies with kinetic cuts.',
       imageSrc: '/images/video-showcase-1.jpg',
       metrics: [
@@ -52,6 +54,7 @@ export const INITIAL_HERO_CONFIG: HeroConfig = {
       tagline: 'Dec Edge Strategy. Systematic 1:5 RR execution.',
       description:
         'Deconstructing GBP/USD across Weekly, Daily, and 4H timeframes. Identifying predatory liquidity sweeps and protected order blocks with Volume Profile POC.',
+      mobileDescription: 'Market insights, chart analysis and trading strategies.',
       supportingPhrase: 'Systematic execution targeting institutional order flow imbalances.',
       imageSrc: '/images/tech-analysis-showcase-1.jpg',
       metrics: [
@@ -993,6 +996,14 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
     navCtaLabel: 'Get in touch',
     mobileFooterLeft: '© 2026 ODS',
     mobileFooterRight: 'LAGOS / LONDON',
+    navLinks: [
+      { id: 'hero', label: 'Home' },
+      { id: 'brand-design', label: 'Brand Design' },
+      { id: 'video-editing', label: 'Video Editing' },
+      { id: 'technical-analysis', label: 'Technical Analysis' },
+      { id: 'workflow', label: 'Workflow' },
+      { id: 'about', label: 'About' },
+    ],
   },
   sectionHeaders: {
     brandEyebrow: 'Discipline 01',
@@ -1000,17 +1011,28 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
     brandTabLogos: 'Brand Logos',
     brandTabSocial: 'Social Media',
     brandTabFlyers: 'Flyers',
+    brandCardCta: 'See More',
+    brandShowMoreLabel: 'See More Brands',
+    brandShowLessLabel: 'Show Fewer Brands',
     videoEyebrow: 'Discipline 02',
     videoTitle: 'VIDEO EDITING & MOTION',
+    videoGridLabel: 'Recent Projects',
+    videoGridHint: 'Click any video to play',
     analysisEyebrow: 'Discipline 03',
     analysisTitle: 'TECHNICAL ANALYSIS & ORDER FLOW',
     analysisSubtitle: 'GBP/USD • BTC/USDT • EUR/USD Specialization',
+    analysisMetricHighLabel: 'Weekly High',
+    analysisMetricSpreadLabel: 'Spread',
+    analysisCardCta: 'See More',
+    analysisTerminalCta: 'Open Category Gallery',
+    analysisMethodologyLabel: 'Execution Methodology',
   },
   workflow: {
     eyebrow: 'The Architecture of Creation',
     heading: 'SYSTEMATIZED CREATIVE WORKFLOW',
     description:
       "Great creative direction isn't serendipity; it's an engineering discipline. Every brand system, commercial frame, and analytical thesis moves through four structured phases.",
+    deliverablesLabel: 'Key Deliverables',
     steps: [
       {
         number: '01',
@@ -1152,6 +1174,11 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
       '$15,000 - $35,000 (Comprehensive Brand + Motion Overhaul)',
       '$35,000+ (Enterprise / Global Launch / Proprietary Alpha)',
     ],
+    formDisciplineLabel: 'Select Discipline Scope',
+    formNameLabel: 'Your Name',
+    formEmailLabel: 'Email Address',
+    formBudgetLabel: 'Estimated Budget Tier',
+    formMessageLabel: 'Project Vision & Objectives',
     submitLabel: 'Transmit Project Brief',
     successTitle: 'Transmission Received',
     successMessage:
@@ -1161,12 +1188,14 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
     studioName: 'Olar Design Studio',
     disciplinesLine:
       'Logo Branding • Social Media Design • Flyers • Video Editing • Technical Analysis',
+    localTimeLabel: 'Local Time',
+    backToTopLabel: 'Back to Top',
     statusLabel: 'Status',
     statusValue: 'Available for Commissions',
     recognitionLabel: 'Recognition',
     recognitionValue: 'Editorial & Brand Direction',
     architectureLabel: 'Architecture',
-    architectureValue: 'ODS Studio Archive • Drive Sync',
+    architectureValue: 'ODS Studio Archive • Supabase Cloud',
     copyright: '© 2026 Olar Design Studio (ODS). All rights reserved.',
     tagline: 'Intentional brand systems, motion & market structure.',
   },
@@ -1175,7 +1204,11 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
 export function mergeSiteContent(partial?: Partial<SiteContentConfig>): SiteContentConfig {
   if (!partial) return INITIAL_SITE_CONTENT;
   return {
-    branding: { ...INITIAL_SITE_CONTENT.branding, ...(partial.branding || {}) },
+    branding: {
+      ...INITIAL_SITE_CONTENT.branding,
+      ...(partial.branding || {}),
+      navLinks: partial.branding?.navLinks || INITIAL_SITE_CONTENT.branding.navLinks,
+    },
     sectionHeaders: { ...INITIAL_SITE_CONTENT.sectionHeaders, ...(partial.sectionHeaders || {}) },
     workflow: {
       ...INITIAL_SITE_CONTENT.workflow,

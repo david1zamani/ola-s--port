@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { CMSProvider } from './context/CMSContext';
 import { HomePage } from './pages/HomePage';
@@ -8,6 +8,51 @@ import { TradeRecordDetailPage } from './pages/TradeRecordDetailPage';
 import { AdminCMSPage } from './pages/AdminCMSPage';
 
 export const App: React.FC = () => {
+  useEffect(() => {
+    const applyRequestedTextAndMobileEdits = () => {
+      const attributes = ['alt', 'title', 'aria-label'];
+
+      document.querySelectorAll<HTMLElement>('*').forEach((element) => {
+        attributes.forEach((attribute) => {
+          const value = element.getAttribute(attribute);
+          if (value?.includes('Olar Design Studio')) {
+            element.setAttribute(attribute, value.replace(/Olar Design Studio/g, 'ODS'));
+          }
+        });
+
+        if (/^0[1-4]\s*\/\/\s*Discipline$/.test((element.textContent || '').trim())) {
+          const parentMobileHero = element.closest('.lg\\:hidden');
+          if (parentMobileHero) {
+            (element as HTMLElement).style.display = 'none';
+          }
+        }
+      });
+
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let textNode = walker.nextNode();
+      while (textNode) {
+        if (textNode.nodeValue?.includes('Olar Design Studio')) {
+          textNode.nodeValue = textNode.nodeValue.replace(/Olar Design Studio/g, 'ODS');
+        }
+        textNode = walker.nextNode();
+      }
+    };
+
+    applyRequestedTextAndMobileEdits();
+
+    const observer = new MutationObserver(() => {
+      applyRequestedTextAndMobileEdits();
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <CMSProvider>
       <BrowserRouter>

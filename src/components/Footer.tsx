@@ -25,9 +25,10 @@ export const Footer: React.FC = () => {
       );
     };
     updateTime();
+    if (isEditorPreview) return;
     const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isEditorPreview]);
 
   const scrollToTop = () => {
     if (isEditorPreview) {

@@ -235,6 +235,8 @@ export const TechnicalAnalysisSection: React.FC = () => {
                   <img
                     src={activeCategory.coverImage || '/images/tech-analysis-showcase-1.jpg'}
                     alt={`${activeCategory.name} Chart`}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover object-center"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none" />

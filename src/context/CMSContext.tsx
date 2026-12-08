@@ -22,7 +22,7 @@ const DEFAULT_DATABASE: CMSDatabase = {
   siteContent: INITIAL_SITE_CONTENT,
 };
 
-interface CMSContextType {
+export interface CMSContextType {
   database: CMSDatabase;
   isLoading: boolean;
   isSaving: boolean;
@@ -55,7 +55,7 @@ interface CMSContextType {
   setSelectedComponentId: (id: string | null) => void;
 }
 
-const CMSContext = createContext<CMSContextType | null>(null);
+export const CMSContext = createContext<CMSContextType | null>(null);
 
 export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [database, setDatabase] = useState<CMSDatabase>(DEFAULT_DATABASE);

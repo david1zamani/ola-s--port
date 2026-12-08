@@ -45,7 +45,7 @@ export const AboutSection: React.FC = () => {
               <div className="aspect-[4/3] w-full flex items-center justify-center p-10 bg-[#070708]">
                 <img
                   src={about.image || '/images/ods-logo.png'}
-                  alt={about.imageAlt || 'Olar Design Studio Emblem'}
+                  alt={about.imageAlt || 'ODS Emblem'}
                   loading="lazy"
                   className="max-w-full max-h-full w-40 h-40 md:w-48 md:h-48 object-contain"
                 />

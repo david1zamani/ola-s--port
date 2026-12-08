@@ -152,6 +152,7 @@ export const BrandDesignSection: React.FC = () => {
                     src={cover}
                     alt={project.title}
                     loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
                   />
 

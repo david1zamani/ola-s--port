@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useDeferredValue, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Save,
@@ -31,7 +31,7 @@ import {
   SlidersHorizontal,
   LayoutGrid,
 } from 'lucide-react';
-import { useCMS } from '../context/CMSContext';
+import { useCMS, CMSContext } from '../context/CMSContext';
 import { CMSEditorPreviewProvider } from '../context/CMSEditorContext';
 import { cmsUrl, cmsBaseHeaders } from '../config/cmsApi';
 import { Navbar } from '../components/Navbar';
@@ -85,7 +85,22 @@ const PREVIEW_SECTION_COMPONENTS: Record<string, React.ComponentType> = {
   contact: ContactSection,
 };
 
+const AdminLivePreviewCanvas = React.memo<{
+  visibleSections: Array<{ id: string }>;
+}>(({ visibleSections }) => (
+  <div className="pointer-events-auto">
+    <Navbar embeddedPreview />
+    {visibleSections.map((sec) => {
+      const Comp = PREVIEW_SECTION_COMPONENTS[sec.id];
+      if (!Comp) return null;
+      return <Comp key={sec.id} />;
+    })}
+    <Footer />
+  </div>
+));
+
 export const AdminCMSPage: React.FC = () => {
+  const cmsCtx = useCMS();
   const {
     database,
     isAdmin,
@@ -104,7 +119,14 @@ export const AdminCMSPage: React.FC = () => {
     setSelectedComponentId,
     previewMode,
     setPreviewMode,
-  } = useCMS();
+  } = cmsCtx;
+
+  // Defer live preview updates so typing in right-panel inputs stays 0ms responsive
+  const deferredDatabase = useDeferredValue(database);
+  const previewCmsValue = useMemo(
+    () => ({ ...cmsCtx, database: deferredDatabase }),
+    [cmsCtx, deferredDatabase]
+  );
 
   // Authentication State
   const [passwordInput, setPasswordInput] = useState('');
@@ -196,18 +218,17 @@ export const AdminCMSPage: React.FC = () => {
   };
 
   React.useEffect(() => {
-    if (isAdmin) {
-      void loadLiveMedia();
-      fetch(cmsUrl('/status'), {
-        headers: cmsBaseHeaders(adminToken),
+    if (!isAdmin) return;
+    void loadLiveMedia();
+    fetch(cmsUrl('/status'), {
+      headers: cmsBaseHeaders(adminToken),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setStorageStatus(data);
       })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (data) setStorageStatus(data);
-        })
-        .catch(() => {});
-    }
-  }, [isAdmin, activeTab, adminToken]);
+      .catch(() => {});
+  }, [isAdmin, adminToken]);
 
   // Smoothly scroll preview to the matching section when selecting from sidebar
   const scrollPreviewToComponent = (id: string) => {
@@ -243,7 +264,7 @@ export const AdminCMSPage: React.FC = () => {
     }
   };
 
-  const selectComponent = (id: string, opts?: { scrollPreview?: boolean }) => {
+  const selectComponent = useCallback((id: string, opts?: { scrollPreview?: boolean }) => {
     setSelectedComponentId(id);
     setActiveTab('properties');
     setMediaPickTarget(null);
@@ -255,7 +276,25 @@ export const AdminCMSPage: React.FC = () => {
     if (window.innerWidth < 1024) {
       setMobilePanel('properties');
     }
-  };
+  }, [setSelectedComponentId]);
+
+  const handlePreviewSelect = useCallback(
+    (id: string) => selectComponent(id),
+    [selectComponent]
+  );
+
+  const editorPreviewContextValue = useMemo(
+    () => ({
+      isEditorPreview: true,
+      selectedComponentId,
+      selectComponent: handlePreviewSelect,
+      focusedVideoClipIndex,
+      setFocusedVideoClipIndex,
+      focusedWorkflowStepIndex,
+      setFocusedWorkflowStepIndex,
+    }),
+    [selectedComponentId, handlePreviewSelect, focusedVideoClipIndex, focusedWorkflowStepIndex]
+  );
 
   const openMediaPickerFor = (targetField: string) => {
     setMediaPickTarget(targetField);
@@ -827,7 +866,6 @@ export const AdminCMSPage: React.FC = () => {
   if (!isAdmin) {
     return (
       <div className="min-h-screen bg-[#070708] text-zinc-100 flex items-center justify-center p-6 selection:bg-zinc-200 selection:text-zinc-950">
-        <div className="film-grain" />
         <div className="w-full max-w-md p-8 rounded-2xl bg-[#0c0c10] border border-white/[0.09] shadow-2xl relative z-10">
           <div className="flex items-center gap-3 mb-6">
             <div className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center">
@@ -948,8 +986,6 @@ export const AdminCMSPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#070708] text-zinc-100 flex flex-col selection:bg-zinc-200 selection:text-zinc-950">
-      <div className="film-grain" />
-
       {/* Hidden File Upload Input */}
       <input
         ref={fileInputRef}
@@ -1322,6 +1358,8 @@ export const AdminCMSPage: React.FC = () => {
                         <img
                           src={s.imageSrc || '/images/portrait-front.png'}
                           alt={s.discipline}
+                          loading="lazy"
+                          decoding="async"
                           className="w-6 h-4 rounded object-cover border border-white/10 shrink-0"
                         />
                         <span className="truncate">
@@ -1401,6 +1439,8 @@ export const AdminCMSPage: React.FC = () => {
                               <img
                                 src={p.coverImage || p.image || '/images/brand-showcase-1.jpg'}
                                 alt={p.title}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-7 h-5 rounded object-cover border border-white/10 shrink-0 bg-zinc-900"
                               />
                               <span className="truncate">{p.title}</span>
@@ -1512,6 +1552,8 @@ export const AdminCMSPage: React.FC = () => {
                           <img
                             src={v.coverImage || v.image || '/images/video-showcase-1.jpg'}
                             alt={v.title}
+                            loading="lazy"
+                            decoding="async"
                             className="w-6 h-4 rounded object-cover border border-white/10 shrink-0"
                           />
                           <span className="truncate">{v.title}</span>
@@ -1780,27 +1822,11 @@ export const AdminCMSPage: React.FC = () => {
                 : 'max-w-full'
             }`}
           >
-            <CMSEditorPreviewProvider
-              value={{
-                isEditorPreview: true,
-                selectedComponentId,
-                selectComponent: (id) => selectComponent(id),
-                focusedVideoClipIndex,
-                setFocusedVideoClipIndex,
-                focusedWorkflowStepIndex,
-                setFocusedWorkflowStepIndex,
-              }}
-            >
-              <div className="pointer-events-auto">
-                <Navbar embeddedPreview />
-                {visiblePreviewSections.map((sec) => {
-                  const Comp = PREVIEW_SECTION_COMPONENTS[sec.id];
-                  if (!Comp) return null;
-                  return <Comp key={sec.id} />;
-                })}
-                <Footer />
-              </div>
-            </CMSEditorPreviewProvider>
+            <CMSContext.Provider value={previewCmsValue}>
+              <CMSEditorPreviewProvider value={editorPreviewContextValue}>
+                <AdminLivePreviewCanvas visibleSections={visiblePreviewSections} />
+              </CMSEditorPreviewProvider>
+            </CMSContext.Provider>
           </div>
         </main>
 
@@ -3416,6 +3442,8 @@ export const AdminCMSPage: React.FC = () => {
                         <img
                           src={item.url}
                           alt={item.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                         />
                         <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[10px] font-mono text-white p-1 text-center transition-opacity">

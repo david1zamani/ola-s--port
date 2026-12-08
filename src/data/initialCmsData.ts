@@ -71,7 +71,7 @@ export const INITIAL_BRAND_PROJECTS: BrandProject[] = [
     id: 'ods-brand-identity',
     slug: 'ods-brand-identity',
     title: 'ODS MASTER BRAND ARCHITECTURE',
-    client: 'Olar Design Studio',
+    client: 'ODS',
     category: 'Logo Branding',
     year: '2026',
     shortCaption: 'Precision vector emblem & monolithic identity suite',
@@ -641,7 +641,7 @@ export const INITIAL_VIDEO_PROJECTS: VideoProject[] = [
       {
         id: 'md-1',
         title: 'ODS Kinetic Identity Reveal',
-        client: 'Olar Design Studio',
+        client: 'ODS',
         duration: '00:45',
         thumbnail: '/images/ods-logo.png',
         videoUrl: '',
@@ -1098,7 +1098,7 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
   },
   about: {
     image: '/images/ods-logo.png',
-    imageAlt: 'Olar Design Studio Emblem',
+    imageAlt: 'ODS Emblem',
     studioBaseLabel: 'Studio Base',
     studioBaseValue: 'Lagos & London (GMT+1)',
     availabilityBadge: 'AVAILABLE FOR Q4',
@@ -1107,7 +1107,7 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
     paragraph1:
       "Most designers lack commercial rhythm; most video editors ignore design hierarchy; and most financial analysts can't visualize a single line of data cleanly.",
     paragraph2:
-      'Olar Design Studio operates across all three. Whether building high-conviction brand architecture from scratch, cutting commercial reels, or deconstructing institutional market structure with quantitative precision, the principle remains constant:',
+      'ODS operates across all three. Whether building high-conviction brand architecture from scratch, cutting commercial reels, or deconstructing institutional market structure with quantitative precision, the principle remains constant:',
     highlightPhrase: 'clarity is authority',
     pillars: [
       {
@@ -1185,7 +1185,7 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
       'Thank you for reaching out. Briefs are reviewed daily and answered within 24 hours.',
   },
   footer: {
-    studioName: 'Olar Design Studio',
+    studioName: 'ODS',
     disciplinesLine:
       'Logo Branding • Social Media Design • Flyers • Video Editing • Technical Analysis',
     localTimeLabel: 'Local Time',
@@ -1196,7 +1196,7 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
     recognitionValue: 'Editorial & Brand Direction',
     architectureLabel: 'Architecture',
     architectureValue: 'ODS Studio Archive • Supabase Cloud',
-    copyright: '© 2026 Olar Design Studio (ODS). All rights reserved.',
+    copyright: '© 2026 ODS. All rights reserved.',
     tagline: 'Intentional brand systems, motion & market structure.',
   },
 };

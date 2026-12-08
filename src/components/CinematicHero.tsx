@@ -250,9 +250,6 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
   }, []);
 
   // Sync active slide when a specific hero slide is selected in the CMS Admin Editor
-  const isEditingHeroSlide =
-    isEditorPreview && Boolean(selectedComponentId?.startsWith('hero-slide-'));
-
   useEffect(() => {
     if (isEditorPreview && selectedComponentId?.startsWith('hero-slide-')) {
       const idx = parseInt(selectedComponentId.replace('hero-slide-', ''), 10);
@@ -266,7 +263,8 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
   // Single synchronized 3-Slide Rotation (Brand Design -> Video Editing -> Technical Analysis -> Repeat)
   const intervalMs = heroConfig.intervalMs || 5500;
   useEffect(() => {
-    if (!isVisible || isPaused || isEditingHeroSlide) return;
+    // Pause background slide rotation inside CMS Editor Preview so edits never shift mid-keystroke
+    if (!isVisible || isPaused || isEditorPreview) return;
 
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return;
@@ -291,7 +289,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
         window.clearTimeout(transitionTimeoutRef.current);
       }
     };
-  }, [isVisible, isPaused, isEditingHeroSlide, reducedMotion, intervalMs, slides.length]);
+  }, [isVisible, isPaused, isEditorPreview, reducedMotion, intervalMs, slides.length]);
 
   const currentSlide = slides[activeSlideIndex] || slides[0];
   const mobileCategoryDescription =
@@ -437,20 +435,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
             className="absolute inset-x-0 bottom-0 z-[3] px-5 sm:px-8 pb-5 sm:pb-7"
           >
             {/* Animated Portfolio Category Title & Description (Stable Height, Zero Layout Shift) */}
-            <div className="min-h-[82px] flex flex-col justify-end">
-              <div
-                className={`flex items-center gap-2 mb-1 transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${
-                  isTransitioning && !reducedMotion
-                    ? 'opacity-0 translate-y-2'
-                    : 'opacity-100 translate-y-0'
-                }`}
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-zinc-200" />
-                <span className="text-[11px] font-mono uppercase tracking-[0.22em] text-zinc-300/90">
-                  0{activeSlideIndex + 1} // Discipline
-                </span>
-              </div>
-
+            <div className="min-h-[68px] flex flex-col justify-end">
               <h1
                 className={`font-display font-extrabold text-3xl sm:text-4xl leading-[1.02] tracking-tight text-white transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                   isTransitioning && !reducedMotion
@@ -488,7 +473,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
                       numericValue={metric.numericValue}
                       suffix={metric.suffix}
                       isActive={!isTransitioning}
-                      reducedMotion={reducedMotion}
+                      reducedMotion={reducedMotion || isEditorPreview}
                       slideKey={`${activeSlideIndex}-${idx}`}
                     />
                   </div>
@@ -519,7 +504,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
               key={`mobile-${activeSlideIndex}-${currentSlide.supportingPhrase}`}
               text={currentSlide.supportingPhrase || currentSlide.tagline}
               isActive={!isTransitioning}
-              reducedMotion={reducedMotion}
+              reducedMotion={reducedMotion || isEditorPreview}
             />
           </div>
         </div>
@@ -619,7 +604,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
                         numericValue={metric.numericValue}
                         suffix={metric.suffix}
                         isActive={!isTransitioning}
-                        reducedMotion={reducedMotion}
+                        reducedMotion={reducedMotion || isEditorPreview}
                         slideKey={`desktop-${activeSlideIndex}-${idx}`}
                       />
                     </div>
@@ -633,7 +618,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
                   key={`desktop-${activeSlideIndex}-${currentSlide.supportingPhrase}`}
                   text={currentSlide.supportingPhrase || currentSlide.tagline}
                   isActive={!isTransitioning}
-                  reducedMotion={reducedMotion}
+                  reducedMotion={reducedMotion || isEditorPreview}
                 />
               </div>
             </div>

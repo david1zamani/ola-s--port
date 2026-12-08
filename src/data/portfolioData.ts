@@ -41,7 +41,7 @@ export const HERO_SCENES: SceneConfig[] = [
     angleDegrees: 0,
     imageSrc: '/images/portrait-front.png',
     title: 'Creative\nDirector',
-    subtitle: "Olar Design Studio // Executive Direction",
+    subtitle: "ODS // Executive Direction",
     tagline: 'Great design should feel invisible.',
     description: 'Crafting monolithic logo branding, high-retention social media architectures, editorial event flyers, cinematic video edits, and institutional order flow models.',
     activeServiceIndex: 0,
@@ -136,7 +136,7 @@ export const BRAND_PROJECTS: BrandProject[] = [
   {
     id: 'ods-brand-identity',
     title: 'ODS MASTER BRAND ARCHITECTURE',
-    client: 'Olar Design Studio',
+    client: 'ODS',
     category: 'Logo Branding',
     year: '2026',
     description: 'Flagship emblem and complete brand identity system for ODS. Engineered with a distressed circular badge structure, custom monolithic stencil typography, and modular vector tokens for multi-medium execution.',

@@ -262,6 +262,7 @@ export const VideoEditingSection: React.FC = () => {
                         src={cover}
                         alt={section.title}
                         loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
@@ -347,6 +348,7 @@ export const VideoEditingSection: React.FC = () => {
                                 src={thumb}
                                 alt={clip.title}
                                 loading="lazy"
+                                decoding="async"
                                 className="w-full h-full object-cover object-center group-hover:scale-[1.05] transition-transform duration-300"
                               />
 

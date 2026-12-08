@@ -79,6 +79,19 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     databaseRef.current = database;
   }, [database]);
 
+  // Keep browser favicon & Apple touch icon synced to the CMS brand logo
+  const brandLogoHref = database.siteContent?.branding?.logoImage || '/images/ods-logo.png';
+  useEffect(() => {
+    if (typeof document === 'undefined' || !brandLogoHref) return;
+    const ids = ['app-favicon', 'app-shortcut-icon', 'app-apple-icon'];
+    ids.forEach((id) => {
+      const linkEl = document.getElementById(id) as HTMLLinkElement | null;
+      if (linkEl && linkEl.getAttribute('href') !== brandLogoHref) {
+        linkEl.setAttribute('href', brandLogoHref);
+      }
+    });
+  }, [brandLogoHref]);
+
   // Verify stored token on boot
   useEffect(() => {
     if (!adminToken) {

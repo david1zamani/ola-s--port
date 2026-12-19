@@ -44,6 +44,7 @@ import { AboutSection } from '../components/AboutSection';
 import { ContactSection } from '../components/ContactSection';
 import { Footer } from '../components/Footer';
 import { SiteContentEditor, SiteEditorSectionType } from '../components/cms/SiteContentEditor';
+import { OptimizedThumbnail } from '../components/cms/OptimizedThumbnail';
 import {
   INITIAL_SITE_CONTENT,
   INITIAL_SITE_SECTIONS,
@@ -122,10 +123,50 @@ export const AdminCMSPage: React.FC = () => {
   } = cmsCtx;
 
   // Defer live preview updates so typing in right-panel inputs stays 0ms responsive
+  // Also omit volatile isSaving/hasUnsavedChanges/isLoading flags so background auto-save doesn't re-render the full preview canvas
   const deferredDatabase = useDeferredValue(database);
   const previewCmsValue = useMemo(
-    () => ({ ...cmsCtx, database: deferredDatabase }),
-    [cmsCtx, deferredDatabase]
+    () => ({
+      database: deferredDatabase,
+      isLoading: false,
+      isSaving: false,
+      hasUnsavedChanges: false,
+      isAdmin,
+      adminToken,
+      previewMode,
+      setPreviewMode,
+      login,
+      logout,
+      saveDraft,
+      flushSave,
+      publishAll,
+      setItemStatus: cmsCtx.setItemStatus,
+      reorder,
+      uploadMedia,
+      fetchMediaList,
+      refreshContent: cmsCtx.refreshContent,
+      selectedComponentId,
+      setSelectedComponentId,
+    }),
+    [
+      deferredDatabase,
+      isAdmin,
+      adminToken,
+      previewMode,
+      setPreviewMode,
+      login,
+      logout,
+      saveDraft,
+      flushSave,
+      publishAll,
+      cmsCtx.setItemStatus,
+      reorder,
+      uploadMedia,
+      fetchMediaList,
+      cmsCtx.refreshContent,
+      selectedComponentId,
+      setSelectedComponentId,
+    ]
   );
 
   // Authentication State
@@ -210,28 +251,44 @@ export const AdminCMSPage: React.FC = () => {
     window.setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const loadLiveMedia = async () => {
-    const list = await fetchMediaList();
-    if (list) {
-      setMediaList(list);
+  const mediaFetchingRef = useRef(false);
+
+  const loadLiveMedia = useCallback(async () => {
+    if (mediaFetchingRef.current) return;
+    mediaFetchingRef.current = true;
+    try {
+      const list = await fetchMediaList();
+      if (list) {
+        setMediaList(list);
+      }
+    } finally {
+      mediaFetchingRef.current = false;
     }
-  };
+  }, [fetchMediaList]);
 
   React.useEffect(() => {
     if (!isAdmin) return;
     void loadLiveMedia();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 10000);
     fetch(cmsUrl('/status'), {
       headers: cmsBaseHeaders(adminToken),
+      signal: controller.signal,
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data) setStorageStatus(data);
+        if (data && !controller.signal.aborted) setStorageStatus(data);
       })
-      .catch(() => {});
-  }, [isAdmin, adminToken]);
+      .catch(() => {})
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isAdmin, adminToken, loadLiveMedia]);
 
-  // Smoothly scroll preview to the matching section when selecting from sidebar
-  const scrollPreviewToComponent = (id: string) => {
+  // Smoothly scroll preview container directly (never scrollIntoView, which hijacks root/iframe viewport)
+  const scrollPreviewToComponent = useCallback((id: string) => {
     const container = previewScrollRef.current;
     if (!container) return;
 
@@ -259,10 +316,13 @@ export const AdminCMSPage: React.FC = () => {
     if (targetDomId) {
       const el = container.querySelector(`#${targetDomId}`) as HTMLElement | null;
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const containerRect = container.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const targetTop = container.scrollTop + (elRect.top - containerRect.top);
+        container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
       }
     }
-  };
+  }, []);
 
   const selectComponent = useCallback((id: string, opts?: { scrollPreview?: boolean }) => {
     setSelectedComponentId(id);
@@ -276,7 +336,7 @@ export const AdminCMSPage: React.FC = () => {
     if (window.innerWidth < 1024) {
       setMobilePanel('properties');
     }
-  }, [setSelectedComponentId]);
+  }, [setSelectedComponentId, scrollPreviewToComponent]);
 
   const handlePreviewSelect = useCallback(
     (id: string) => selectComponent(id),
@@ -982,10 +1042,13 @@ export const AdminCMSPage: React.FC = () => {
     return siteContent.sectionHeaders.brandTabFlyers || 'Flyers';
   };
 
-  const visiblePreviewSections = siteSections.filter((s) => s.visible !== false);
+  const visiblePreviewSections = useMemo(
+    () => siteSections.filter((s) => s.visible !== false),
+    [siteSections]
+  );
 
   return (
-    <div className="min-h-screen bg-[#070708] text-zinc-100 flex flex-col selection:bg-zinc-200 selection:text-zinc-950">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#070708] text-zinc-100 flex flex-col selection:bg-zinc-200 selection:text-zinc-950">
       {/* Hidden File Upload Input */}
       <input
         ref={fileInputRef}
@@ -1202,12 +1265,12 @@ export const AdminCMSPage: React.FC = () => {
       )}
 
       {/* Three Functional Areas (Left: Structure & Cards, Center: Live Click-to-Edit Preview, Right: Full Properties Editor) */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 lg:overflow-hidden">
         {/* LEFT PANEL: Full Page Structure Tree (3 cols) */}
         <aside
           className={`${
             mobilePanel === 'structure' ? 'flex' : 'hidden lg:flex'
-          } lg:col-span-3 bg-[#09090c] border-r border-white/[0.08] p-4 overflow-y-auto max-h-[calc(100vh-56px)] flex-col justify-between`}
+          } lg:col-span-3 min-h-0 bg-[#09090c] border-r border-white/[0.08] p-4 overflow-y-auto lg:h-full flex-col justify-between`}
         >
           <div className="space-y-5">
             {/* Search Bar */}
@@ -1355,12 +1418,12 @@ export const AdminCMSPage: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <img
+                        <OptimizedThumbnail
                           src={s.imageSrc || '/images/portrait-front.png'}
                           alt={s.discipline}
-                          loading="lazy"
-                          decoding="async"
-                          className="w-6 h-4 rounded object-cover border border-white/10 shrink-0"
+                          maxWidth={120}
+                          fallbackSrc="/images/portrait-front.png"
+                          className="w-6 h-4 rounded border border-white/10 shrink-0"
                         />
                         <span className="truncate">
                           {idx + 1}. {s.discipline}
@@ -1436,12 +1499,11 @@ export const AdminCMSPage: React.FC = () => {
                             }`}
                           >
                             <div className="flex items-center gap-2 min-w-0">
-                              <img
+                              <OptimizedThumbnail
                                 src={p.coverImage || p.image || '/images/brand-showcase-1.jpg'}
                                 alt={p.title}
-                                loading="lazy"
-                                decoding="async"
-                                className="w-7 h-5 rounded object-cover border border-white/10 shrink-0 bg-zinc-900"
+                                maxWidth={120}
+                                className="w-7 h-5 rounded border border-white/10 shrink-0"
                               />
                               <span className="truncate">{p.title}</span>
                             </div>
@@ -1549,12 +1611,12 @@ export const AdminCMSPage: React.FC = () => {
                       >
                         <div className="flex items-center gap-1.5 min-w-0">
                           <GripVertical className="w-3.5 h-3.5 text-zinc-600 cursor-grab shrink-0" />
-                          <img
+                          <OptimizedThumbnail
                             src={v.coverImage || v.image || '/images/video-showcase-1.jpg'}
                             alt={v.title}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-6 h-4 rounded object-cover border border-white/10 shrink-0"
+                            maxWidth={120}
+                            fallbackSrc="/images/video-showcase-1.jpg"
+                            className="w-6 h-4 rounded border border-white/10 shrink-0"
                           />
                           <span className="truncate">{v.title}</span>
                         </div>
@@ -1811,7 +1873,7 @@ export const AdminCMSPage: React.FC = () => {
           ref={previewScrollRef}
           className={`${
             mobilePanel === 'preview' ? 'flex' : 'hidden lg:flex'
-          } lg:col-span-6 bg-[#050507] p-3 sm:p-4 flex-col items-center justify-start overflow-y-auto max-h-[calc(100vh-56px)]`}
+          } lg:col-span-6 min-h-0 bg-[#050507] p-3 sm:p-4 flex-col items-center justify-start overflow-y-auto lg:h-full`}
         >
           <div
             className={`w-full transition-all duration-300 rounded-2xl overflow-hidden border border-white/[0.08] bg-[#070708] shadow-2xl ${
@@ -1834,7 +1896,7 @@ export const AdminCMSPage: React.FC = () => {
         <aside
           className={`${
             mobilePanel === 'properties' ? 'block' : 'hidden lg:block'
-          } lg:col-span-3 bg-[#09090c] border-l border-white/[0.08] p-4 overflow-y-auto max-h-[calc(100vh-56px)]`}
+          } lg:col-span-3 min-h-0 bg-[#09090c] border-l border-white/[0.08] p-4 overflow-y-auto lg:h-full`}
         >
           {/* Tabs: Component Properties vs Media Library */}
           <div className="flex items-center gap-3 pb-3 mb-4 border-b border-white/[0.08]">
@@ -2032,10 +2094,13 @@ export const AdminCMSPage: React.FC = () => {
                               Hero Image URL / Upload
                             </label>
                             <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-[#0a0a0d] border border-white/10 mb-2">
-                              <img
+                              <OptimizedThumbnail
                                 src={slideData.imageSrc || '/images/portrait-front.png'}
                                 alt={slideData.discipline}
-                                className="w-full h-full object-contain bg-[#09090c]"
+                                maxWidth={480}
+                                fallbackSrc="/images/portrait-front.png"
+                                objectFit="contain"
+                                className="w-full h-full bg-[#09090c]"
                               />
                             </div>
                             <div className="flex gap-1.5">
@@ -2224,14 +2289,15 @@ export const AdminCMSPage: React.FC = () => {
                               Card Cover Image
                             </label>
                             <div className="relative aspect-[16/11] w-full rounded-xl overflow-hidden bg-[#0a0a0d] border border-white/10 mb-2">
-                              <img
+                              <OptimizedThumbnail
                                 src={
                                   brandData.coverImage ||
                                   brandData.image ||
                                   '/images/brand-showcase-1.jpg'
                                 }
                                 alt={brandData.title}
-                                className="w-full h-full object-cover"
+                                maxWidth={480}
+                                className="w-full h-full"
                               />
                             </div>
                             <div className="flex gap-1.5">
@@ -2523,10 +2589,11 @@ export const AdminCMSPage: React.FC = () => {
                                   className="rounded-lg overflow-hidden bg-black border border-white/10"
                                 >
                                   <div className="relative aspect-[4/3] bg-zinc-950">
-                                    <img
+                                    <OptimizedThumbnail
                                       src={imgUrl}
                                       alt={`Asset ${gIdx + 1}`}
-                                      className="w-full h-full object-cover"
+                                      maxWidth={280}
+                                      className="w-full h-full"
                                     />
                                     <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[9px] text-zinc-300">
                                       0{gIdx + 1}
@@ -2680,14 +2747,16 @@ export const AdminCMSPage: React.FC = () => {
                               Section Cover Image
                             </label>
                             <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black border border-white/10 mb-2">
-                              <img
+                              <OptimizedThumbnail
                                 src={
                                   videoSec.coverImage ||
                                   videoSec.image ||
                                   '/images/video-showcase-1.jpg'
                                 }
                                 alt={videoSec.title}
-                                className="w-full h-full object-cover"
+                                maxWidth={480}
+                                fallbackSrc="/images/video-showcase-1.jpg"
+                                className="w-full h-full"
                               />
                             </div>
                             <div className="flex gap-1.5">
@@ -2819,14 +2888,16 @@ export const AdminCMSPage: React.FC = () => {
 
                                   {/* Mini Clip Thumbnail Preview */}
                                   <div className="relative aspect-video w-full rounded-lg overflow-hidden bg-zinc-950 border border-white/10">
-                                    <img
+                                    <OptimizedThumbnail
                                       src={
                                         clip.thumbnail ||
                                         videoSec.coverImage ||
                                         '/images/video-showcase-1.jpg'
                                       }
                                       alt={clip.title}
-                                      className="w-full h-full object-cover"
+                                      maxWidth={360}
+                                      fallbackSrc="/images/video-showcase-1.jpg"
+                                      className="w-full h-full"
                                     />
                                   </div>
 
@@ -2990,12 +3061,14 @@ export const AdminCMSPage: React.FC = () => {
                               Category Chart / Cover Image
                             </label>
                             <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-black border border-white/10 mb-2">
-                              <img
+                              <OptimizedThumbnail
                                 src={
                                   catData.coverImage || '/images/tech-analysis-showcase-1.jpg'
                                 }
                                 alt={catData.name}
-                                className="w-full h-full object-cover"
+                                maxWidth={480}
+                                fallbackSrc="/images/tech-analysis-showcase-1.jpg"
+                                className="w-full h-full"
                               />
                             </div>
                             <div className="flex gap-1.5">
@@ -3149,12 +3222,15 @@ export const AdminCMSPage: React.FC = () => {
                               Trade Chart Screenshot
                             </label>
                             <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-[#0a0a0d] border border-white/10 mb-2">
-                              <img
+                              <OptimizedThumbnail
                                 src={
                                   tradeData.chartImage || '/images/tech-analysis-showcase-1.jpg'
                                 }
                                 alt={tradeData.title || tradeData.ticker}
-                                className="w-full h-full object-contain bg-[#09090c]"
+                                maxWidth={480}
+                                fallbackSrc="/images/tech-analysis-showcase-1.jpg"
+                                objectFit="contain"
+                                className="w-full h-full bg-[#09090c]"
                               />
                             </div>
                             <div className="flex gap-1.5">
@@ -3439,12 +3515,11 @@ export const AdminCMSPage: React.FC = () => {
                       className="group relative flex flex-col rounded-lg overflow-hidden bg-zinc-900 border border-white/10 hover:border-emerald-400/60 cursor-pointer transition-all"
                     >
                       <div className="relative aspect-video w-full bg-black overflow-hidden">
-                        <img
+                        <OptimizedThumbnail
                           src={item.url}
                           alt={item.name}
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                          maxWidth={320}
+                          className="w-full h-full group-hover:scale-105 transition-transform duration-200"
                         />
                         <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[10px] font-mono text-white p-1 text-center transition-opacity">
                           Click to Apply

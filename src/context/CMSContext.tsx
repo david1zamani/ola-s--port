@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+} from 'react';
 import type { CMSDatabase } from '../types';
 import {
   INITIAL_HERO_CONFIG,
@@ -11,6 +19,35 @@ import {
   mergeSiteContent,
 } from '../data/initialCmsData';
 import { cmsUrl, cmsBaseHeaders } from '../config/cmsApi';
+
+const DEFAULT_FETCH_TIMEOUT_MS = 15000;
+const UPLOAD_FETCH_TIMEOUT_MS = 60000;
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
 
 const DEFAULT_DATABASE: CMSDatabase = {
   heroConfig: INITIAL_HERO_CONFIG,
@@ -72,12 +109,20 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Refs to eliminate rapid-typing network race conditions
   const databaseRef = useRef<CMSDatabase>(DEFAULT_DATABASE);
   const pendingPatchRef = useRef<Partial<CMSDatabase>>({});
+  const pendingResolversRef = useRef<Array<(ok: boolean) => void>>([]);
   const debounceTimerRef = useRef<number | null>(null);
   const saveSeqRef = useRef<number>(0);
 
   useEffect(() => {
     databaseRef.current = database;
   }, [database]);
+
+  const resolvePendingWaiters = useCallback((ok: boolean) => {
+    const waiters = pendingResolversRef.current;
+    if (waiters.length === 0) return;
+    pendingResolversRef.current = [];
+    waiters.forEach((resolve) => resolve(ok));
+  }, []);
 
   // Keep browser favicon & Apple touch icon synced to the CMS brand logo
   const brandLogoHref = database.siteContent?.branding?.logoImage || '/images/ods-logo.png';
@@ -98,10 +143,17 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsAdmin(false);
       return;
     }
-    fetch(cmsUrl('/auth/verify'), {
-      headers: cmsBaseHeaders(adminToken),
-    })
+    const controller = new AbortController();
+    fetchWithTimeout(
+      cmsUrl('/auth/verify'),
+      {
+        headers: cmsBaseHeaders(adminToken),
+        signal: controller.signal,
+      },
+      10000
+    )
       .then((res) => {
+        if (controller.signal.aborted) return;
         if (res.ok) {
           setIsAdmin(true);
         } else {
@@ -111,8 +163,11 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       })
       .catch(() => {
-        setIsAdmin(false);
+        if (!controller.signal.aborted) {
+          setIsAdmin(false);
+        }
       });
+    return () => controller.abort();
   }, [adminToken]);
 
   const refreshContent = useCallback(async () => {
@@ -124,7 +179,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? cmsUrl('/content?all=true')
           : cmsUrl('/content');
 
-      const res = await fetch(url, { headers });
+      const res = await fetchWithTimeout(url, { headers });
       if (res.ok) {
         const data = (await res.json()) as CMSDatabase;
         const normalized: CMSDatabase = {
@@ -156,7 +211,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const mySeq = ++saveSeqRef.current;
       setIsSaving(true);
       try {
-        const res = await fetch(cmsUrl('/save'), {
+        const res = await fetchWithTimeout(cmsUrl('/save'), {
           method: 'POST',
           headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
           body: JSON.stringify(patchToSend),
@@ -204,6 +259,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const patch = pendingPatchRef.current;
     pendingPatchRef.current = {};
+    let ok: boolean;
     if (Object.keys(patch).length === 0) {
       // Explicitly persist current full database snapshot if user clicked Save Draft
       const snapshot: Partial<CMSDatabase> = {
@@ -215,14 +271,17 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         siteSections: databaseRef.current.siteSections,
         siteContent: databaseRef.current.siteContent,
       };
-      return sendPatchToServer(snapshot);
+      ok = await sendPatchToServer(snapshot);
+    } else {
+      ok = await sendPatchToServer(patch);
     }
-    return sendPatchToServer(patch);
-  }, [sendPatchToServer]);
+    resolvePendingWaiters(ok);
+    return ok;
+  }, [sendPatchToServer, resolvePendingWaiters]);
 
-  const login = async (password: string) => {
+  const login = useCallback(async (password: string) => {
     try {
-      const res = await fetch(cmsUrl('/auth/login'), {
+      const res = await fetchWithTimeout(cmsUrl('/auth/login'), {
         method: 'POST',
         headers: cmsBaseHeaders(null, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ password }),
@@ -238,20 +297,20 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (err: any) {
       return { success: false, error: err.message || 'Network error during login' };
     }
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     if (debounceTimerRef.current !== null) {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
     pendingPatchRef.current = {};
+    resolvePendingWaiters(false);
     setHasUnsavedChanges(false);
     setAdminToken(null);
     setIsAdmin(false);
     localStorage.removeItem('ods_admin_token');
-    void refreshContent();
-  };
+  }, [resolvePendingWaiters]);
 
   const saveDraft = useCallback(
     async (
@@ -286,7 +345,9 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         const toSend = pendingPatchRef.current;
         pendingPatchRef.current = {};
-        return sendPatchToServer(toSend);
+        const ok = await sendPatchToServer(toSend);
+        resolvePendingWaiters(ok);
+        return ok;
       }
 
       // 3. Debounce rapid keystrokes into clean single network sync (350ms)
@@ -294,19 +355,20 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         window.clearTimeout(debounceTimerRef.current);
       }
       return new Promise<boolean>((resolve) => {
+        pendingResolversRef.current.push(resolve);
         debounceTimerRef.current = window.setTimeout(async () => {
           debounceTimerRef.current = null;
           const toSend = pendingPatchRef.current;
           pendingPatchRef.current = {};
           const ok = await sendPatchToServer(toSend);
-          resolve(ok);
+          resolvePendingWaiters(ok);
         }, 350);
       });
     },
-    [adminToken, sendPatchToServer]
+    [adminToken, sendPatchToServer, resolvePendingWaiters]
   );
 
-  const publishAll = async (): Promise<boolean> => {
+  const publishAll = useCallback(async (): Promise<boolean> => {
     if (!adminToken) return false;
     setIsSaving(true);
     try {
@@ -315,7 +377,7 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         await flushSave();
       }
 
-      const res = await fetch(cmsUrl('/publish'), {
+      const res = await fetchWithTimeout(cmsUrl('/publish'), {
         method: 'POST',
         headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ all: true }),
@@ -341,136 +403,153 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setIsSaving(false);
     }
-  };
+  }, [adminToken, flushSave]);
 
-  const setItemStatus = async (
-    collection: 'brandProjects' | 'videoProjects' | 'tradingCategories' | 'tradeRecords',
-    id: string,
-    status: 'draft' | 'published'
-  ): Promise<boolean> => {
-    if (!adminToken) return false;
-    try {
-      const endpoint = status === 'draft' ? '/unpublish' : '/publish';
-      const res = await fetch(cmsUrl(endpoint), {
-        method: 'POST',
-        headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ collection, id }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.database) {
-          const normalized: CMSDatabase = {
-            ...DEFAULT_DATABASE,
-            ...data.database,
-            siteContent: mergeSiteContent(data.database.siteContent),
-          };
-          databaseRef.current = normalized;
-          setDatabase(normalized);
-        }
-        return true;
-      }
-      return false;
-    } catch (err) {
-      console.error('[CMS] Set status failed:', err);
-      return false;
-    }
-  };
-
-  const reorder = async (
-    collection: 'brandProjects' | 'videoProjects' | 'tradingCategories' | 'tradeRecords' | 'siteSections',
-    orderedIds: string[]
-  ): Promise<boolean> => {
-    if (!adminToken) return false;
-    try {
-      // Optimistic local reorder
-      setDatabase((prev) => {
-        const items = prev[collection] as any[];
-        const map = new Map(items.map((i) => [i.id, i]));
-        const reordered: any[] = [];
-        orderedIds.forEach((id, idx) => {
-          const item = map.get(id);
-          if (item) {
-            reordered.push({ ...item, order: idx });
-            map.delete(id);
+  const setItemStatus = useCallback(
+    async (
+      collection: 'brandProjects' | 'videoProjects' | 'tradingCategories' | 'tradeRecords',
+      id: string,
+      status: 'draft' | 'published'
+    ): Promise<boolean> => {
+      if (!adminToken) return false;
+      try {
+        const endpoint = status === 'draft' ? '/unpublish' : '/publish';
+        const res = await fetchWithTimeout(cmsUrl(endpoint), {
+          method: 'POST',
+          headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ collection, id }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.database) {
+            const normalized: CMSDatabase = {
+              ...DEFAULT_DATABASE,
+              ...data.database,
+              siteContent: mergeSiteContent(data.database.siteContent),
+            };
+            databaseRef.current = normalized;
+            setDatabase(normalized);
           }
-        });
-        map.forEach((item) => reordered.push({ ...item, order: reordered.length }));
-        const next = { ...prev, [collection]: reordered };
-        databaseRef.current = next;
-        return next;
-      });
-
-      const res = await fetch(cmsUrl('/reorder'), {
-        method: 'POST',
-        headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ collection, orderedIds }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.database) {
-          const normalized: CMSDatabase = {
-            ...DEFAULT_DATABASE,
-            ...data.database,
-            siteContent: mergeSiteContent(data.database.siteContent),
-          };
-          databaseRef.current = normalized;
-          setDatabase(normalized);
+          return true;
         }
-        return true;
+        return false;
+      } catch (err) {
+        console.error('[CMS] Set status failed:', err);
+        return false;
       }
-      return false;
-    } catch (err) {
-      console.error('[CMS] Reorder failed:', err);
-      return false;
-    }
-  };
+    },
+    [adminToken]
+  );
 
-  const uploadMedia = async (
-    fileOrName: File | string,
-    dataUrl?: string
-  ): Promise<{ url: string; filename: string; size?: number; mimeType?: string } | null> => {
-    try {
-      const headers = cmsBaseHeaders(adminToken);
-
-      let res: Response;
-      if (fileOrName instanceof File) {
-        const formData = new FormData();
-        formData.append('file', fileOrName, fileOrName.name);
-        res = await fetch(cmsUrl('/media/upload'), {
-          method: 'POST',
-          headers,
-          body: formData,
+  const reorder = useCallback(
+    async (
+      collection: 'brandProjects' | 'videoProjects' | 'tradingCategories' | 'tradeRecords' | 'siteSections',
+      orderedIds: string[]
+    ): Promise<boolean> => {
+      if (!adminToken) return false;
+      try {
+        // Optimistic local reorder
+        setDatabase((prev) => {
+          const items = prev[collection] as any[];
+          const map = new Map(items.map((i) => [i.id, i]));
+          const reordered: any[] = [];
+          orderedIds.forEach((id, idx) => {
+            const item = map.get(id);
+            if (item) {
+              reordered.push({ ...item, order: idx });
+              map.delete(id);
+            }
+          });
+          map.forEach((item) => reordered.push({ ...item, order: reordered.length }));
+          const next = { ...prev, [collection]: reordered };
+          databaseRef.current = next;
+          return next;
         });
-      } else {
-        headers['Content-Type'] = 'application/json';
-        res = await fetch(cmsUrl('/media/upload'), {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ filename: fileOrName, dataUrl }),
-        });
-      }
 
-      if (res.ok) {
-        const data = await res.json();
-        return {
-          url: data.url,
-          filename: data.filename,
-          size: data.size,
-          mimeType: data.mimeType,
-        };
+        const res = await fetchWithTimeout(cmsUrl('/reorder'), {
+          method: 'POST',
+          headers: cmsBaseHeaders(adminToken, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ collection, orderedIds }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.database) {
+            const normalized: CMSDatabase = {
+              ...DEFAULT_DATABASE,
+              ...data.database,
+              siteContent: mergeSiteContent(data.database.siteContent),
+            };
+            databaseRef.current = normalized;
+            setDatabase(normalized);
+          }
+          return true;
+        }
+        return false;
+      } catch (err) {
+        console.error('[CMS] Reorder failed:', err);
+        return false;
       }
-      return null;
-    } catch (err) {
-      console.error('[CMS] Media upload error:', err);
-      return null;
-    }
-  };
+    },
+    [adminToken]
+  );
+
+  const uploadMedia = useCallback(
+    async (
+      fileOrName: File | string,
+      dataUrl?: string
+    ): Promise<{ url: string; filename: string; size?: number; mimeType?: string } | null> => {
+      try {
+        const headers = cmsBaseHeaders(adminToken);
+
+        let res: Response;
+        if (fileOrName instanceof File) {
+          const formData = new FormData();
+          formData.append('file', fileOrName, fileOrName.name);
+          res = await fetchWithTimeout(
+            cmsUrl('/media/upload'),
+            {
+              method: 'POST',
+              headers,
+              body: formData,
+            },
+            UPLOAD_FETCH_TIMEOUT_MS
+          );
+        } else {
+          headers['Content-Type'] = 'application/json';
+          res = await fetchWithTimeout(
+            cmsUrl('/media/upload'),
+            {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ filename: fileOrName, dataUrl }),
+            },
+            UPLOAD_FETCH_TIMEOUT_MS
+          );
+        }
+
+        if (res.ok) {
+          const data = await res.json();
+          return {
+            url: data.url,
+            filename: data.filename,
+            size: data.size,
+            mimeType: data.mimeType,
+          };
+        }
+        return null;
+      } catch (err) {
+        console.error('[CMS] Media upload error:', err);
+        return null;
+      }
+    },
+    [adminToken]
+  );
 
   const fetchMediaList = useCallback(async (): Promise<
     Array<{ url: string; name: string; size: number; mtime: string }>
   > => {
     try {
-      const res = await fetch(cmsUrl('/media'), {
+      const res = await fetchWithTimeout(cmsUrl('/media'), {
         headers: cmsBaseHeaders(adminToken),
       });
       if (res.ok) {
@@ -483,34 +562,52 @@ export const CMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [];
   }, [adminToken]);
 
-  return (
-    <CMSContext.Provider
-      value={{
-        database,
-        isLoading,
-        isSaving,
-        hasUnsavedChanges,
-        isAdmin,
-        adminToken,
-        previewMode,
-        setPreviewMode,
-        login,
-        logout,
-        saveDraft,
-        flushSave,
-        publishAll,
-        setItemStatus,
-        reorder,
-        uploadMedia,
-        fetchMediaList,
-        refreshContent,
-        selectedComponentId,
-        setSelectedComponentId,
-      }}
-    >
-      {children}
-    </CMSContext.Provider>
+  const contextValue = useMemo<CMSContextType>(
+    () => ({
+      database,
+      isLoading,
+      isSaving,
+      hasUnsavedChanges,
+      isAdmin,
+      adminToken,
+      previewMode,
+      setPreviewMode,
+      login,
+      logout,
+      saveDraft,
+      flushSave,
+      publishAll,
+      setItemStatus,
+      reorder,
+      uploadMedia,
+      fetchMediaList,
+      refreshContent,
+      selectedComponentId,
+      setSelectedComponentId,
+    }),
+    [
+      database,
+      isLoading,
+      isSaving,
+      hasUnsavedChanges,
+      isAdmin,
+      adminToken,
+      previewMode,
+      login,
+      logout,
+      saveDraft,
+      flushSave,
+      publishAll,
+      setItemStatus,
+      reorder,
+      uploadMedia,
+      fetchMediaList,
+      refreshContent,
+      selectedComponentId,
+    ]
   );
+
+  return <CMSContext.Provider value={contextValue}>{children}</CMSContext.Provider>;
 };
 
 export function useCMS() {

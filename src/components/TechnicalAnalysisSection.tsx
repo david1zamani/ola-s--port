@@ -4,6 +4,7 @@ import { Activity, ArrowUpRight, Pencil } from 'lucide-react';
 import { useCMS } from '../context/CMSContext';
 import { useEditorPreview } from '../context/CMSEditorContext';
 import { INITIAL_SITE_CONTENT } from '../data/initialCmsData';
+import { OptimizedThumbnail } from './cms/OptimizedThumbnail';
 
 export const TechnicalAnalysisSection: React.FC = () => {
   const { database } = useCMS();
@@ -232,13 +233,23 @@ export const TechnicalAnalysisSection: React.FC = () => {
             <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-7">
                 <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden border border-white/[0.08] bg-[#070708]">
-                  <img
-                    src={activeCategory.coverImage || '/images/tech-analysis-showcase-1.jpg'}
-                    alt={`${activeCategory.name} Chart`}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover object-center"
-                  />
+                  {isEditorPreview ? (
+                    <OptimizedThumbnail
+                      src={activeCategory.coverImage || '/images/tech-analysis-showcase-1.jpg'}
+                      alt={`${activeCategory.name} Chart`}
+                      maxWidth={640}
+                      fallbackSrc="/images/tech-analysis-showcase-1.jpg"
+                      className="w-full h-full"
+                    />
+                  ) : (
+                    <img
+                      src={activeCategory.coverImage || '/images/tech-analysis-showcase-1.jpg'}
+                      alt={`${activeCategory.name} Chart`}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover object-center"
+                    />
+                  )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none" />
                   <div className="absolute bottom-3 left-3 text-xs font-mono text-zinc-300 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded border border-white/10">
                     Strategy: {activeCategory.strategy}

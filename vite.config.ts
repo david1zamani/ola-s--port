@@ -36,7 +36,9 @@ export default defineConfig(async ({ command }) => {
       },
     },
     server: {
+      host: '0.0.0.0',
       port: 3000,
+      allowedHosts: true,
       open: false,
       watch: {
         ignored: ['**/public/uploads/**', '**/server/data/**', '**/dist/**'],

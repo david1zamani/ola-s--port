@@ -4,6 +4,7 @@ import { ArrowUpRight, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { useCMS } from '../context/CMSContext';
 import { useEditorPreview } from '../context/CMSEditorContext';
 import { INITIAL_SITE_CONTENT } from '../data/initialCmsData';
+import { OptimizedThumbnail } from './cms/OptimizedThumbnail';
 import { BrandCategory } from '../types';
 
 export const BrandDesignSection: React.FC = () => {
@@ -148,13 +149,22 @@ export const BrandDesignSection: React.FC = () => {
               >
                 {/* 1. Project Cover Image Container */}
                 <div className="relative aspect-[16/11] w-full overflow-hidden bg-[#101014]">
-                  <img
-                    src={cover}
-                    alt={project.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
-                  />
+                  {isEditorPreview ? (
+                    <OptimizedThumbnail
+                      src={cover}
+                      alt={project.title}
+                      maxWidth={480}
+                      className="w-full h-full"
+                    />
+                  ) : (
+                    <img
+                      src={cover}
+                      alt={project.title}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                    />
+                  )}
 
                   {/* Subtle Gradient Overlay */}
                   <div className="absolute inset-0 bg-gradient-to-t from-[#070708]/80 via-transparent to-transparent opacity-60 group-hover:opacity-40 transition-opacity" />

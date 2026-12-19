@@ -7,6 +7,7 @@ import type {
   SocialLinkItem,
   NavLinkItem,
 } from '../../types';
+import { OptimizedThumbnail } from './OptimizedThumbnail';
 
 export type SiteEditorSectionType =
   | 'site-branding'
@@ -711,10 +712,13 @@ export const SiteContentEditor: React.FC<SiteContentEditorProps> = ({
         <div>
           <label className="text-zinc-400 block mb-1.5">About Studio Image / Emblem</label>
           <div className="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#070708] border border-white/10 flex items-center justify-center p-4 mb-2">
-            <img
+            <OptimizedThumbnail
               src={about.image || '/images/ods-logo.png'}
               alt={about.imageAlt}
-              className="max-h-full max-w-full object-contain"
+              maxWidth={480}
+              fallbackSrc="/images/ods-logo.png"
+              objectFit="contain"
+              className="w-full h-full bg-transparent"
             />
           </div>
           <div className="flex gap-1.5">

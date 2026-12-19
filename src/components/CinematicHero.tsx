@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useCMS } from '../context/CMSContext';
 import { useEditorPreview } from '../context/CMSEditorContext';
+import { OptimizedThumbnail } from './cms/OptimizedThumbnail';
 
 // Concise editorial mobile category descriptions
 const MOBILE_CATEGORY_DESCRIPTIONS: Record<string, string> = {
@@ -392,10 +393,22 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
       <div className="relative z-10 w-full lg:hidden">
         {/* Dominant 16:9 Cinematic Image Container (~60% Mobile Viewport Height) */}
         <div className="mobile-hero-stage relative w-full overflow-hidden bg-[#070708]">
-          {/* Pre-mounted Stacked Slides for Zero-Flicker Cinematic Crossfade */}
+          {/* Pre-mounted Stacked Slides for Zero-Flicker Cinematic Crossfade (active slide only in editor preview) */}
           {slides.map((slide, idx) => {
             const isCurrent = idx === activeSlideIndex;
+            if (isEditorPreview && !isCurrent) return null;
             const isPortrait = slide.discipline === 'Brand Design';
+            if (isEditorPreview) {
+              return (
+                <OptimizedThumbnail
+                  key={slide.discipline}
+                  src={slide.imageSrc || '/images/portrait-front.png'}
+                  alt={`${slide.discipline} Showcase`}
+                  maxWidth={640}
+                  className="absolute inset-0 w-full h-full z-[1]"
+                />
+              );
+            }
             return (
               <img
                 key={slide.discipline}
@@ -403,7 +416,8 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
                 alt={`${slide.discipline} Showcase`}
                 width={1280}
                 height={720}
-                fetchPriority={idx === 0 ? 'high' : 'auto'}
+                loading={idx === 0 ? 'eager' : 'lazy'}
+                fetchPriority={idx === 0 ? 'high' : 'low'}
                 decoding="async"
                 aria-hidden={!isCurrent}
                 className={`absolute inset-0 w-full h-full object-cover select-none will-change-transform transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.23,1,0.32,1)] ${
@@ -559,9 +573,22 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
               {/* Subtle Ambient Glow Behind Subject */}
               <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.06)_0%,transparent_70%)]" />
 
-              {/* Main Image with Restrained Crossfade */}
+              {/* Main Image with Restrained Crossfade (active slide only in editor preview) */}
               {slides.map((slide, idx) => {
                 const isCurrent = idx === activeSlideIndex;
+                if (isEditorPreview && !isCurrent) return null;
+                if (isEditorPreview) {
+                  return (
+                    <OptimizedThumbnail
+                      key={`desktop-${slide.discipline}`}
+                      src={slide.imageSrc || '/images/portrait-front.png'}
+                      alt={`${slide.discipline} Showcase`}
+                      maxWidth={720}
+                      objectFit="contain"
+                      className="absolute inset-0 w-full h-full z-[1] bg-transparent"
+                    />
+                  );
+                }
                 return (
                   <img
                     key={`desktop-${slide.discipline}`}
@@ -569,7 +596,8 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
                     alt={`${slide.discipline} Showcase`}
                     width={1024}
                     height={576}
-                    fetchPriority={idx === 0 ? 'high' : 'auto'}
+                    loading={idx === 0 ? 'eager' : 'lazy'}
+                    fetchPriority={idx === 0 ? 'high' : 'low'}
                     decoding="async"
                     aria-hidden={!isCurrent}
                     className={`absolute inset-0 w-full h-full object-contain object-center select-none transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${

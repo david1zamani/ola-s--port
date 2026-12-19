@@ -13,6 +13,7 @@ import {
 import { useCMS } from '../context/CMSContext';
 import { useEditorPreview } from '../context/CMSEditorContext';
 import { INITIAL_SITE_CONTENT } from '../data/initialCmsData';
+import { OptimizedThumbnail } from './cms/OptimizedThumbnail';
 import type { VideoProject, VideoGridItem } from '../types';
 
 type ResolvedMedia =
@@ -258,13 +259,23 @@ export const VideoEditingSection: React.FC = () => {
 
                     {/* Section Thumbnail Pill */}
                     <div className="relative w-16 h-11 sm:w-20 sm:h-12 rounded-lg overflow-hidden bg-zinc-900 border border-white/10 shrink-0">
-                      <img
-                        src={cover}
-                        alt={section.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
+                      {isEditorPreview ? (
+                        <OptimizedThumbnail
+                          src={cover}
+                          alt={section.title}
+                          maxWidth={160}
+                          fallbackSrc="/images/video-showcase-1.jpg"
+                          className="w-full h-full"
+                        />
+                      ) : (
+                        <img
+                          src={cover}
+                          alt={section.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      )}
                       <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
                         <Play className="w-3.5 h-3.5 text-white/90 fill-current" />
                       </div>
@@ -344,13 +355,23 @@ export const VideoEditingSection: React.FC = () => {
                                 isVerticalCard ? 'aspect-[4/5]' : 'aspect-video'
                               }`}
                             >
-                              <img
-                                src={thumb}
-                                alt={clip.title}
-                                loading="lazy"
-                                decoding="async"
-                                className="w-full h-full object-cover object-center group-hover:scale-[1.05] transition-transform duration-300"
-                              />
+                              {isEditorPreview ? (
+                                <OptimizedThumbnail
+                                  src={thumb}
+                                  alt={clip.title}
+                                  maxWidth={360}
+                                  fallbackSrc="/images/video-showcase-1.jpg"
+                                  className="w-full h-full"
+                                />
+                              ) : (
+                                <img
+                                  src={thumb}
+                                  alt={clip.title}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-full h-full object-cover object-center group-hover:scale-[1.05] transition-transform duration-300"
+                                />
+                              )}
 
                               {/* Subtle Scrim */}
                               <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/10 group-hover:via-black/10 transition-colors" />

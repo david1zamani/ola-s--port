@@ -417,7 +417,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
                 width={1280}
                 height={720}
                 loading={idx === 0 ? 'eager' : 'lazy'}
-                fetchPriority={idx === 0 ? 'high' : 'low'}
+                {...({ fetchpriority: idx === 0 ? 'high' : 'low' } as Record<string, string>)}
                 decoding="async"
                 aria-hidden={!isCurrent}
                 className={`absolute inset-0 w-full h-full object-cover select-none will-change-transform transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.23,1,0.32,1)] ${
@@ -597,7 +597,7 @@ export const CinematicHero: React.FC<{ onSelectSection?: () => void }> = ({ onSe
                     width={1024}
                     height={576}
                     loading={idx === 0 ? 'eager' : 'lazy'}
-                    fetchPriority={idx === 0 ? 'high' : 'low'}
+                    {...({ fetchpriority: idx === 0 ? 'high' : 'low' } as Record<string, string>)}
                     decoding="async"
                     aria-hidden={!isCurrent}
                     className={`absolute inset-0 w-full h-full object-contain object-center select-none transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${

@@ -225,6 +225,11 @@ export const AdminCMSPage: React.FC = () => {
     [database.siteSections]
   );
 
+  const visiblePreviewSections = useMemo(
+    () => siteSections.filter((s) => s.visible !== false),
+    [siteSections]
+  );
+
   const updateSiteContentSection = <K extends keyof SiteContentConfig>(
     sectionKey: K,
     patch: Partial<SiteContentConfig[K]>
@@ -1041,11 +1046,6 @@ export const AdminCMSPage: React.FC = () => {
       return siteContent.sectionHeaders.brandTabSocial || 'Social Media Design';
     return siteContent.sectionHeaders.brandTabFlyers || 'Flyers';
   };
-
-  const visiblePreviewSections = useMemo(
-    () => siteSections.filter((s) => s.visible !== false),
-    [siteSections]
-  );
 
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#070708] text-zinc-100 flex flex-col selection:bg-zinc-200 selection:text-zinc-950">

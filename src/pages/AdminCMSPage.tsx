@@ -2297,7 +2297,10 @@ export const AdminCMSPage: React.FC = () => {
                                 }
                                 alt={brandData.title}
                                 maxWidth={480}
-                                className="w-full h-full"
+                                autoTrim={brandData.category !== 'Logo Branding'}
+                                smartFit={brandData.category !== 'Logo Branding'}
+                                containerAspectRatio={16 / 11}
+                                className="w-full h-full bg-[#0a0a0d]"
                               />
                             </div>
                             <div className="flex gap-1.5">
@@ -2593,7 +2596,10 @@ export const AdminCMSPage: React.FC = () => {
                                       src={imgUrl}
                                       alt={`Asset ${gIdx + 1}`}
                                       maxWidth={280}
-                                      className="w-full h-full"
+                                      autoTrim={brandData.category !== 'Logo Branding'}
+                                      smartFit={brandData.category !== 'Logo Branding'}
+                                      containerAspectRatio={4 / 3}
+                                      className="w-full h-full bg-zinc-950"
                                     />
                                     <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[9px] text-zinc-300">
                                       0{gIdx + 1}

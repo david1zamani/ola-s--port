@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Check, Copy, Calendar, Tag, Layers, Palette, Plus, Trash2, Pencil } from 'lucide-react';
 import { useCMS } from '../context/CMSContext';
+import { OptimizedThumbnail } from '../components/cms/OptimizedThumbnail';
 
 const normalizeHexForPicker = (val: string): string => {
   const clean = (val || '').trim();
@@ -153,11 +154,24 @@ export const BrandProjectDetailPage: React.FC = () => {
               key={i}
               className="group relative aspect-[16/11] rounded-2xl overflow-hidden bg-[#0c0c10] border border-white/[0.08] hover:border-white/[0.22] transition-all duration-300 shadow-xl"
             >
-              <img
-                src={imgUrl}
-                alt={`${project.title} design ${i + 1}`}
-                className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.04] transition-transform duration-500"
-              />
+              {project.category !== 'Logo Branding' ? (
+                <OptimizedThumbnail
+                  src={imgUrl}
+                  alt={`${project.title} design ${i + 1}`}
+                  maxWidth={1200}
+                  autoTrim
+                  smartFit
+                  containerAspectRatio={16 / 11}
+                  className="w-full h-full bg-[#0c0c10]"
+                  imgClassName="group-hover:scale-[1.04] transition-transform duration-500"
+                />
+              ) : (
+                <img
+                  src={imgUrl}
+                  alt={`${project.title} design ${i + 1}`}
+                  className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.04] transition-transform duration-500"
+                />
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-[#070708]/90 via-[#070708]/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-4">
                 <div className="flex items-center justify-between w-full text-xs font-mono text-zinc-200">
                   <span>{project.client} // Asset 0{i + 1}</span>
@@ -372,11 +386,24 @@ export const BrandProjectDetailPage: React.FC = () => {
                   className="group p-4 rounded-xl bg-[#0b0b0e] border border-white/[0.07] hover:border-white/[0.18] transition-colors"
                 >
                   <div className="relative aspect-[16/10] rounded-lg overflow-hidden bg-zinc-900 mb-3">
-                    <img
-                      src={rel.coverImage || rel.image}
-                      alt={rel.title}
-                      className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-200"
-                    />
+                    {rel.category !== 'Logo Branding' ? (
+                      <OptimizedThumbnail
+                        src={rel.coverImage || rel.image}
+                        alt={rel.title}
+                        maxWidth={640}
+                        autoTrim
+                        smartFit
+                        containerAspectRatio={16 / 10}
+                        className="w-full h-full bg-zinc-900"
+                        imgClassName="group-hover:scale-105 transition-transform duration-200"
+                      />
+                    ) : (
+                      <img
+                        src={rel.coverImage || rel.image}
+                        alt={rel.title}
+                        className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-200"
+                      />
+                    )}
                   </div>
                   <h4 className="font-display font-semibold text-sm text-zinc-100 truncate">
                     {rel.title}

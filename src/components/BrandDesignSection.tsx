@@ -149,7 +149,18 @@ export const BrandDesignSection: React.FC = () => {
               >
                 {/* 1. Project Cover Image Container */}
                 <div className="relative aspect-[16/11] w-full shrink-0 overflow-hidden bg-[#101014]">
-                  {isEditorPreview ? (
+                  {project.category !== 'Logo Branding' ? (
+                    <OptimizedThumbnail
+                      src={cover}
+                      alt={project.title}
+                      maxWidth={isEditorPreview ? 480 : 960}
+                      autoTrim
+                      smartFit
+                      containerAspectRatio={16 / 11}
+                      className="w-full h-full bg-[#101014]"
+                      imgClassName="group-hover:scale-[1.03] transition-transform duration-300"
+                    />
+                  ) : isEditorPreview ? (
                     <OptimizedThumbnail
                       src={cover}
                       alt={project.title}

@@ -156,7 +156,7 @@ export const BrandProjectDetailPage: React.FC = () => {
               <img
                 src={imgUrl}
                 alt={`${project.title} design ${i + 1}`}
-                className="w-full h-full object-cover object-center group-hover:scale-[1.04] transition-transform duration-500"
+                className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.04] transition-transform duration-500"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#070708]/90 via-[#070708]/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-4">
                 <div className="flex items-center justify-between w-full text-xs font-mono text-zinc-200">
@@ -371,11 +371,11 @@ export const BrandProjectDetailPage: React.FC = () => {
                   to={`/portfolio/brand-design/${rel.slug || rel.id}`}
                   className="group p-4 rounded-xl bg-[#0b0b0e] border border-white/[0.07] hover:border-white/[0.18] transition-colors"
                 >
-                  <div className="aspect-[16/10] rounded-lg overflow-hidden bg-zinc-900 mb-3">
+                  <div className="relative aspect-[16/10] rounded-lg overflow-hidden bg-zinc-900 mb-3">
                     <img
                       src={rel.coverImage || rel.image}
                       alt={rel.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                      className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-200"
                     />
                   </div>
                   <h4 className="font-display font-semibold text-sm text-zinc-100 truncate">

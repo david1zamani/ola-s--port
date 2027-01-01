@@ -83,10 +83,12 @@ export const OptimizedThumbnail: React.FC<OptimizedThumbnailProps> = React.memo(
             src={resolvedSrc}
             alt={alt}
             decoding="async"
-            className={`w-full h-full ${objectFit === 'contain' ? 'object-contain' : 'object-cover'}`}
+            className={`absolute inset-0 w-full h-full object-center ${
+              objectFit === 'contain' ? 'object-contain' : 'object-cover'
+            }`}
           />
         ) : (
-          <div className="w-full h-full bg-zinc-900/90 animate-pulse" />
+          <div className="absolute inset-0 w-full h-full bg-zinc-900/90 animate-pulse" />
         )}
       </div>
     );

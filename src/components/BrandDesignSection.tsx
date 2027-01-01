@@ -148,7 +148,7 @@ export const BrandDesignSection: React.FC = () => {
                 }`}
               >
                 {/* 1. Project Cover Image Container */}
-                <div className="relative aspect-[16/11] w-full overflow-hidden bg-[#101014]">
+                <div className="relative aspect-[16/11] w-full shrink-0 overflow-hidden bg-[#101014]">
                   {isEditorPreview ? (
                     <OptimizedThumbnail
                       src={cover}
@@ -162,7 +162,7 @@ export const BrandDesignSection: React.FC = () => {
                       alt={project.title}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                      className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
                     />
                   )}
 
